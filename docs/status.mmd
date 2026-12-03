@@ -1,0 +1,12 @@
+stateDiagram-v2
+  direction TB
+  [*] --> received
+  received --> diagnosed : ตรวจอาการ
+  diagnosed --> awaiting_approval : ส่งใบเสนอราคา
+  awaiting_approval --> approved : ลูกค้าอนุมัติ
+  awaiting_approval --> rejected : ลูกค้าปฏิเสธ
+  approved --> repairing : เริ่มซ่อม
+  repairing --> ready : ซ่อมเสร็จ แจ้งลูกค้า
+  rejected --> ready : คืนเครื่องไม่ซ่อม
+  ready --> delivered : ส่งมอบ
+  delivered --> [*]

@@ -1,0 +1,130 @@
+erDiagram
+  users |o--o| customers : "บัญชีลูกค้า"
+  users ||--o| technicians : "บัญชีช่าง"
+  users ||--o{ sales : "ขายโดย"
+  users ||--o{ repair_jobs : "รับเครื่องโดย"
+  users ||--o{ repair_status_logs : "เปลี่ยนโดย"
+  users ||--o{ part_usages : "เบิกโดย"
+  products |o--o{ devices : "เป็นรุ่น"
+  customers |o--o{ devices : "เป็นเจ้าของ"
+  customers ||--o{ sales : "ซื้อ"
+  devices ||--o| sales : "ถูกขาย"
+  devices ||--o{ warranties : "คุ้มครอง"
+  sales |o--o| warranties : "ประกันเครื่อง"
+  repair_jobs |o--o| warranties : "ประกันงานซ่อม"
+  customers ||--o{ repair_jobs : "ส่งซ่อม"
+  devices ||--o{ repair_jobs : "ถูกซ่อม"
+  technicians |o--o{ repair_jobs : "รับผิดชอบ"
+  repair_jobs ||--o{ repair_quotes : "เสนอราคา"
+  repair_jobs ||--|{ repair_status_logs : "ประวัติ"
+  repair_jobs ||--o{ part_usages : "ใช้อะไหล่"
+  parts ||--o{ part_usages : "ถูกเบิก"
+
+  users {
+    int id PK
+    string email UK
+    string password_hash
+    string full_name
+    string role "sales technician customer manager"
+    boolean is_active
+    datetime created_at
+  }
+  customers {
+    int id PK
+    int user_id FK "unique, nullable"
+    string name
+    string phone UK
+    string email "nullable"
+  }
+  technicians {
+    int id PK
+    int user_id FK "unique"
+    string specialty "nullable"
+  }
+  products {
+    int id PK
+    string sku UK
+    string brand
+    string model
+    decimal price
+    int warranty_months
+  }
+  devices {
+    int id PK
+    string imei UK
+    int product_id FK "nullable"
+    int customer_id FK "nullable"
+    string model_name "for outside devices"
+    string status "in_stock sold external"
+    decimal cost "nullable"
+    datetime created_at
+  }
+  sales {
+    int id PK
+    string sale_no UK
+    int device_id FK "unique"
+    int customer_id FK
+    int sold_by FK
+    decimal total
+    string payment_method
+    datetime sold_at
+  }
+  warranties {
+    int id PK
+    int device_id FK
+    string type "sale repair"
+    int sale_id FK "unique, nullable"
+    int repair_job_id FK "unique, nullable"
+    date start_date
+    date end_date
+  }
+  repair_jobs {
+    int id PK
+    string job_no UK
+    int device_id FK
+    int customer_id FK
+    int received_by FK
+    int technician_id FK "nullable"
+    string symptom
+    string diagnosis "nullable"
+    string status
+    string tracking_token UK
+    datetime received_at
+    datetime notified_at "nullable"
+    datetime delivered_at "nullable"
+  }
+  repair_quotes {
+    int id PK
+    int repair_job_id FK
+    decimal labor_fee
+    decimal parts_estimate
+    string status "pending approved rejected"
+    datetime created_at
+    datetime decided_at "nullable"
+  }
+  repair_status_logs {
+    int id PK
+    int repair_job_id FK
+    string from_status "nullable"
+    string to_status
+    int changed_by FK
+    string note "nullable"
+    datetime changed_at
+  }
+  parts {
+    int id PK
+    string part_no UK
+    string name
+    int stock_qty "CHECK 0 or more"
+    int min_qty
+    decimal unit_price
+  }
+  part_usages {
+    int id PK
+    int repair_job_id FK
+    int part_id FK
+    int qty
+    decimal unit_price "price when issued"
+    int issued_by FK
+    datetime issued_at
+  }

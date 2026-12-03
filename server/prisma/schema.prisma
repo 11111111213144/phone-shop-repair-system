@@ -1,0 +1,235 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  sales
+  technician
+  customer
+  manager
+}
+
+enum DeviceStatus {
+  in_stock
+  sold
+  external
+}
+
+enum WarrantyType {
+  sale
+  repair
+}
+
+enum RepairStatus {
+  received
+  diagnosed
+  awaiting_approval
+  approved
+  rejected
+  repairing
+  ready
+  delivered
+}
+
+enum QuoteStatus {
+  pending
+  approved
+  rejected
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  fullName     String   @map("full_name")
+  role         Role     @default(customer)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  customer           Customer?
+  technician         Technician?
+  sales              Sale[]
+  receivedRepairJobs RepairJob[]       @relation("ReceivedBy")
+  repairStatusLogs   RepairStatusLog[]
+  partUsages         PartUsage[]
+
+  @@map("users")
+}
+
+model Customer {
+  id     Int     @id @default(autoincrement())
+  userId Int?    @unique @map("user_id")
+  user   User?   @relation(fields: [userId], references: [id])
+  name   String
+  phone  String  @unique
+  email  String?
+
+  devices    Device[]
+  sales      Sale[]
+  repairJobs RepairJob[]
+
+  @@map("customers")
+}
+
+model Technician {
+  id        Int     @id @default(autoincrement())
+  userId    Int     @unique @map("user_id")
+  user      User    @relation(fields: [userId], references: [id])
+  specialty String?
+
+  repairJobs RepairJob[]
+
+  @@map("technicians")
+}
+
+model Product {
+  id             Int     @id @default(autoincrement())
+  sku            String  @unique
+  brand          String
+  model          String
+  price          Decimal @db.Decimal(12, 2)
+  warrantyMonths Int     @map("warranty_months")
+
+  devices Device[]
+
+  @@map("products")
+}
+
+model Device {
+  id         Int          @id @default(autoincrement())
+  imei       String       @unique
+  productId  Int?         @map("product_id")
+  product    Product?     @relation(fields: [productId], references: [id])
+  customerId Int?         @map("customer_id")
+  customer   Customer?    @relation(fields: [customerId], references: [id])
+  modelName  String?      @map("model_name")
+  status     DeviceStatus @default(in_stock)
+  cost       Decimal?     @db.Decimal(12, 2)
+  createdAt  DateTime     @default(now()) @map("created_at")
+
+  sale       Sale?
+  warranties Warranty[]
+  repairJobs RepairJob[]
+
+  @@map("devices")
+}
+
+model Sale {
+  id            Int      @id @default(autoincrement())
+  saleNo        String   @unique @map("sale_no")
+  deviceId      Int      @unique @map("device_id")
+  device        Device   @relation(fields: [deviceId], references: [id])
+  customerId    Int      @map("customer_id")
+  customer      Customer @relation(fields: [customerId], references: [id])
+  soldById      Int      @map("sold_by")
+  soldBy        User     @relation(fields: [soldById], references: [id])
+  total         Decimal  @db.Decimal(12, 2)
+  paymentMethod String   @map("payment_method")
+  soldAt        DateTime @default(now()) @map("sold_at")
+
+  warranty Warranty?
+
+  @@map("sales")
+}
+
+model Warranty {
+  id          Int          @id @default(autoincrement())
+  deviceId    Int          @map("device_id")
+  device      Device       @relation(fields: [deviceId], references: [id])
+  type        WarrantyType
+  saleId      Int?         @unique @map("sale_id")
+  sale        Sale?        @relation(fields: [saleId], references: [id])
+  repairJobId Int?         @unique @map("repair_job_id")
+  repairJob   RepairJob?   @relation(fields: [repairJobId], references: [id])
+  startDate   DateTime     @db.Date @map("start_date")
+  endDate     DateTime     @db.Date @map("end_date")
+
+  @@map("warranties")
+}
+
+model RepairJob {
+  id            Int          @id @default(autoincrement())
+  jobNo         String       @unique @map("job_no")
+  deviceId      Int          @map("device_id")
+  device        Device       @relation(fields: [deviceId], references: [id])
+  customerId    Int          @map("customer_id")
+  customer      Customer     @relation(fields: [customerId], references: [id])
+  receivedById  Int          @map("received_by")
+  receivedBy    User         @relation("ReceivedBy", fields: [receivedById], references: [id])
+  technicianId  Int?         @map("technician_id")
+  technician    Technician?  @relation(fields: [technicianId], references: [id])
+  symptom       String
+  diagnosis     String?
+  status        RepairStatus @default(received)
+  trackingToken String       @unique @map("tracking_token")
+  receivedAt    DateTime     @default(now()) @map("received_at")
+  notifiedAt    DateTime?    @map("notified_at")
+  deliveredAt   DateTime?    @map("delivered_at")
+
+  warranty   Warranty?
+  quotes     RepairQuote[]
+  statusLogs RepairStatusLog[]
+  partUsages PartUsage[]
+
+  @@map("repair_jobs")
+}
+
+model RepairQuote {
+  id            Int         @id @default(autoincrement())
+  repairJobId   Int         @map("repair_job_id")
+  repairJob     RepairJob   @relation(fields: [repairJobId], references: [id])
+  laborFee      Decimal     @db.Decimal(12, 2) @map("labor_fee")
+  partsEstimate Decimal     @db.Decimal(12, 2) @map("parts_estimate")
+  status        QuoteStatus @default(pending)
+  createdAt     DateTime    @default(now()) @map("created_at")
+  decidedAt     DateTime?   @map("decided_at")
+
+  @@map("repair_quotes")
+}
+
+model RepairStatusLog {
+  id          Int           @id @default(autoincrement())
+  repairJobId Int           @map("repair_job_id")
+  repairJob   RepairJob     @relation(fields: [repairJobId], references: [id])
+  fromStatus  RepairStatus? @map("from_status")
+  toStatus    RepairStatus  @map("to_status")
+  changedById Int           @map("changed_by")
+  changedBy   User          @relation(fields: [changedById], references: [id])
+  note        String?
+  changedAt   DateTime      @default(now()) @map("changed_at")
+
+  @@map("repair_status_logs")
+}
+
+model Part {
+  id        Int     @id @default(autoincrement())
+  partNo    String  @unique @map("part_no")
+  name      String
+  stockQty  Int     @default(0) @map("stock_qty")
+  minQty    Int     @default(0) @map("min_qty")
+  unitPrice Decimal @db.Decimal(12, 2) @map("unit_price")
+
+  partUsages PartUsage[]
+
+  @@map("parts")
+}
+
+model PartUsage {
+  id          Int       @id @default(autoincrement())
+  repairJobId Int       @map("repair_job_id")
+  repairJob   RepairJob @relation(fields: [repairJobId], references: [id])
+  partId      Int       @map("part_id")
+  part        Part      @relation(fields: [partId], references: [id])
+  qty         Int
+  unitPrice   Decimal   @db.Decimal(12, 2) @map("unit_price")
+  issuedById  Int       @map("issued_by")
+  issuedBy    User      @relation(fields: [issuedById], references: [id])
+  issuedAt    DateTime  @default(now()) @map("issued_at")
+
+  @@map("part_usages")
+}
