@@ -13,8 +13,18 @@ import usersRoutes from './modules/users/users.routes';
 
 const app = express();
 
+const allowedOrigins = config.clientUrl
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 app.use(helmet());
-app.use(cors({ origin: config.clientUrl, credentials: true }));
+app.use(
+  cors({
+    origin: allowedOrigins.length <= 1 ? allowedOrigins[0] : allowedOrigins,
+    credentials: true,
+  }),
+);
 app.use(morgan('dev'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

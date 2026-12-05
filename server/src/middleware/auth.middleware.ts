@@ -1,3 +1,4 @@
+import type { Role } from '@prisma/client';
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { config } from '../lib/config';
@@ -5,7 +6,7 @@ import { config } from '../lib/config';
 export interface AuthPayload {
   userId: number;
   email: string;
-  role: string;
+  role: Role;
 }
 
 declare global {
