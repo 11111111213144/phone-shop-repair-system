@@ -1,23 +1,67 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from '../components/Layout';
-import { LoginPage } from '../features/auth';
+import { LoginPage, UnauthorizedPage, UsersPage } from '../features/auth';
 import { DashboardPage } from '../features/dashboard';
 import { PartsPage } from '../features/parts';
 import { RepairsPage } from '../features/repairs';
 import { SalesPage } from '../features/sales';
+import { USER_ROLES } from '../types';
+import { ProtectedRoute } from './ProtectedRoute';
 
 export function AppRouter() {
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
-        <Route element={<Layout />}>
-          <Route index element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/sales" element={<SalesPage />} />
-          <Route path="/repairs" element={<RepairsPage />} />
-          <Route path="/parts" element={<PartsPage />} />
+
+        <Route element={<ProtectedRoute />}>
+          <Route element={<Layout />}>
+            <Route index element={<Navigate to="/dashboard" replace />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/unauthorized" element={<UnauthorizedPage />} />
+
+            <Route
+              element={
+                <ProtectedRoute
+                  allowedRoles={[USER_ROLES.MANAGER, USER_ROLES.SALES]}
+                />
+              }
+            >
+              <Route path="/sales" element={<SalesPage />} />
+            </Route>
+
+            <Route
+              element={
+                <ProtectedRoute
+                  allowedRoles={[
+                    USER_ROLES.MANAGER,
+                    USER_ROLES.SALES,
+                    USER_ROLES.TECHNICIAN,
+                  ]}
+                />
+              }
+            >
+              <Route path="/repairs" element={<RepairsPage />} />
+            </Route>
+
+            <Route
+              element={
+                <ProtectedRoute
+                  allowedRoles={[USER_ROLES.MANAGER, USER_ROLES.TECHNICIAN]}
+                />
+              }
+            >
+              <Route path="/parts" element={<PartsPage />} />
+            </Route>
+
+            <Route
+              element={<ProtectedRoute allowedRoles={[USER_ROLES.MANAGER]} />}
+            >
+              <Route path="/users" element={<UsersPage />} />
+            </Route>
+          </Route>
         </Route>
+
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </BrowserRouter>

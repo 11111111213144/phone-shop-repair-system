@@ -9,9 +9,16 @@ export type UserRole = (typeof USER_ROLES)[keyof typeof USER_ROLES];
 
 export interface AuthUser {
   id: number;
-  name: string;
+  fullName: string;
   email: string;
   role: UserRole;
+  isActive: boolean;
+  createdAt?: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: AuthUser;
 }
 
 export interface ApiResponse<T> {
