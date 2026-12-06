@@ -10,6 +10,8 @@ import repairsRoutes from './modules/repairs/repairs.routes';
 import reportsRoutes from './modules/reports/reports.routes';
 import salesRoutes from './modules/sales/sales.routes';
 import usersRoutes from './modules/users/users.routes';
+import swaggerUi from 'swagger-ui-express';
+import { swaggerSpec } from './lib/swagger';
 
 const app = express();
 
@@ -43,6 +45,8 @@ app.use('/api/sales', salesRoutes);
 app.use('/api/repairs', repairsRoutes);
 app.use('/api/parts', partsRoutes);
 app.use('/api/reports', reportsRoutes);
+
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 app.use((_req, res) => {
   res.status(404).json({ success: false, message: 'Route not found' });

@@ -13,6 +13,9 @@ const mockPrisma = vi.hoisted(() => ({
     findUnique: vi.fn(),
     create: vi.fn(),
   },
+  sale: {
+    findMany: vi.fn().mockResolvedValue([]),
+  },
   $transaction: vi.fn(),
 }));
 
@@ -34,6 +37,7 @@ function makeToken(role: Role, userId = 1): string {
 describe('Auth & RBAC API', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPrisma.sale.findMany.mockResolvedValue([]);
   });
 
   describe('POST /api/auth/login', () => {
