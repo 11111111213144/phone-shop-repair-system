@@ -1,6 +1,7 @@
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../middleware/error.middleware';
-import type { CreateProductInput, UpdateProductInput } from './sales.schema';
+import type { CreateProductInput, UpdateProductInput, CreateDeviceInput, ListDevicesQuery } from './sales.schema';
+
 
 
 // 1) GET api/sales/products?search=iphone
@@ -51,3 +52,54 @@ export async function updateProduct(id: number, input: UpdateProductInput) {
         data: input,
     });
 }
+
+// GET Device /api/sales/devices?status=in_stock&imei=3567
+
+export async function listDevice(query: ListDevicesQuery) {
+    const imeiKeyword = query.imei?.trim();
+
+    return prisma.device.findMany({
+        where: {
+            ...(query.status ? { status: query.status } : {}),
+            ...(imeiKeyword ? { imei: { contains: imeiKeyword, mode: 'insensitive' } } : {}),
+        },
+        include: {
+            product: true,
+            customer: {
+                select: { id: true, name: true, phone: true },
+            },
+        },
+        orderBy: { createdAt: 'desc' },
+    });
+}
+
+// POST Device /api/sales/devices
+export async function createDevice(Input: CreateDeviceInput) {
+    const product = await prisma.product.findUnique({
+        where: { id: Input.productId },
+    });
+
+    if (!product) {
+        throw new AppError('ไม่พบรุ่นสินค้าที่เลือก', 404);
+    }
+
+    const existingDevice = await prisma.device.findUnique({
+        where: { imei: Input.imei },
+    });
+
+    if (existingDevice) {
+        throw new AppError('IMEI เลขนี้มีอยู่ในระบบแล้ว', 409);
+    }
+
+    return prisma.device.create({
+        data: {
+            imei: Input.imei,
+            productId: Input.productId,
+            cost: Input.cost,
+            status: 'in_stock',
+        },
+        include: {
+            product: true,
+        },
+    });
+} 

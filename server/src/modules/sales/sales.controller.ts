@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { AppError } from '../../middleware/error.middleware';
-import { createProductSchema, updateProductSchema } from './sales.schema';
-import { createProduct, listProducts, updateProduct } from './sales.service';
+import { createProductSchema, updateProductSchema , createDeviceSchema , listDevicesQuerySchema} from './sales.schema';
+import { createProduct, listProducts, updateProduct, listDevice, createDevice  } from './sales.service';
 
 export async function listProductsHandler(
   req: Request,
@@ -45,6 +45,34 @@ export async function updateProductHandler(
     const input = updateProductSchema.parse(req.body);
     const data = await updateProduct(id, input);
     res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listDevicesHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+    ) {
+    try {
+    const query = listDevicesQuerySchema.parse(req.query);
+    const data = await listDevice(query);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function createDeviceHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const input = createDeviceSchema.parse(req.body);
+    const data = await createDevice(input);
+    res.status(201).json({ success: true, data });
   } catch (error) {
     next(error);
   }

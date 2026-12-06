@@ -2,7 +2,7 @@ import { Role } from '@prisma/client';
 import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.middleware';
 import { authorizeRoles } from '../../middleware/role.middleware';
-import { createProductHandler, listProductsHandler, updateProductHandler } from './sales.controller';
+import { createProductHandler, listProductsHandler, updateProductHandler, listDevicesHandler, createDeviceHandler } from './sales.controller';
 
 // Products, devices (IMEI), sales orders, and warranties
 const router = Router();
@@ -16,5 +16,8 @@ router.get('/', (_req, res) => {
 router.get('/products', listProductsHandler);
 router.post('/products', createProductHandler);
 router.patch('/products/:id', updateProductHandler);
+
+router.get('/devices', listDevicesHandler);
+router.post('/devices', createDeviceHandler);
 
 export default router;
