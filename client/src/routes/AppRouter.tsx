@@ -3,7 +3,13 @@ import { Layout } from '../components/Layout';
 import { LoginPage, UnauthorizedPage, UsersPage } from '../features/auth';
 import { DashboardPage } from '../features/dashboard';
 import { PartsPage } from '../features/parts';
-import { RepairsPage } from '../features/repairs';
+import {
+  PublicTrackingPage,
+  RepairDetailPage,
+  RepairIntakePage,
+  RepairsPage,
+  TechnicianJobsPage,
+} from '../features/repairs';
 import {
   DevicesStockPage,
   SalesPage,
@@ -17,6 +23,8 @@ export function AppRouter() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/track" element={<PublicTrackingPage />} />
+        <Route path="/track/:token" element={<PublicTrackingPage />} />
 
         <Route element={<ProtectedRoute />}>
           <Route element={<Layout />}>
@@ -39,6 +47,26 @@ export function AppRouter() {
             <Route
               element={
                 <ProtectedRoute
+                  allowedRoles={[USER_ROLES.MANAGER, USER_ROLES.SALES]}
+                />
+              }
+            >
+              <Route path="/repairs/new" element={<RepairIntakePage />} />
+            </Route>
+
+            <Route
+              element={
+                <ProtectedRoute
+                  allowedRoles={[USER_ROLES.MANAGER, USER_ROLES.TECHNICIAN]}
+                />
+              }
+            >
+              <Route path="/repairs/my-jobs" element={<TechnicianJobsPage />} />
+            </Route>
+
+            <Route
+              element={
+                <ProtectedRoute
                   allowedRoles={[
                     USER_ROLES.MANAGER,
                     USER_ROLES.SALES,
@@ -48,6 +76,7 @@ export function AppRouter() {
               }
             >
               <Route path="/repairs" element={<RepairsPage />} />
+              <Route path="/repairs/:id" element={<RepairDetailPage />} />
             </Route>
 
             <Route

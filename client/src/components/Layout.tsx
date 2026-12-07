@@ -39,13 +39,29 @@ const navItems: NavItem[] = [
   },
   {
     to: '/repairs',
-    label: 'งานซ่อม',
+    label: 'กระดานงานซ่อม',
     allowedRoles: [USER_ROLES.MANAGER, USER_ROLES.SALES, USER_ROLES.TECHNICIAN],
+    end: true,
+  },
+  {
+    to: '/repairs/new',
+    label: 'รับเครื่องซ่อม',
+    allowedRoles: [USER_ROLES.MANAGER, USER_ROLES.SALES],
+  },
+  {
+    to: '/repairs/my-jobs',
+    label: 'งานซ่อมของฉัน',
+    allowedRoles: [USER_ROLES.TECHNICIAN, USER_ROLES.MANAGER],
   },
   {
     to: '/parts',
     label: 'คลังอะไหล่',
     allowedRoles: [USER_ROLES.MANAGER, USER_ROLES.TECHNICIAN],
+  },
+  {
+    to: '/track',
+    label: 'ติดตามงานซ่อม',
+    allowedRoles: [USER_ROLES.CUSTOMER],
   },
   {
     to: '/users',
