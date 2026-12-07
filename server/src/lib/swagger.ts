@@ -312,6 +312,25 @@ export const swaggerSpec = {
                 },
             },
         },
+        '/sales/{id}/receipt.pdf': {
+            get: {
+                tags: ['Sales - Orders'],
+                summary: 'ดาวน์โหลด PDF ใบเสร็จรับเงินและใบรับประกัน',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 1 },
+                    },
+                ],
+                responses: {
+                    '200': { description: 'ไฟล์ PDF ใบเสร็จรับเงิน' },
+                    '404': { description: 'ไม่พบรายการขาย' },
+                },
+            },
+        },
         '/sales/warranties/check': {
             get: {
                 tags: ['Sales - Warranties'],
@@ -736,6 +755,64 @@ export const swaggerSpec = {
                     '400': { description: 'ข้อมูลไม่ถูกต้อง' },
                     '404': { description: 'ไม่พบใบงานซ่อมหรืออะไหล่' },
                     '409': { description: 'สถานะงานไม่พร้อมเบิกหรืออะไหล่ในคลังไม่เพียงพอ' },
+                },
+            },
+        },
+        '/repairs/{id}/qr': {
+            get: {
+                tags: ['Repairs'],
+                summary: 'สร้าง QR Code สำหรับลิงก์ติดตามสถานะงานซ่อม',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 1 },
+                    },
+                ],
+                responses: {
+                    '200': { description: 'QR Code Data URL และ trackingUrl' },
+                    '404': { description: 'ไม่พบใบงานซ่อม' },
+                },
+            },
+        },
+        '/repairs/{id}/receipt.pdf': {
+            get: {
+                tags: ['Repairs'],
+                summary: 'ดาวน์โหลด PDF ใบรับซ่อม (แนบ QR Code ติดตามงาน)',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 1 },
+                    },
+                ],
+                responses: {
+                    '200': { description: 'ไฟล์ PDF ใบรับซ่อม' },
+                    '404': { description: 'ไม่พบใบงานซ่อม' },
+                },
+            },
+        },
+        '/repairs/{id}/notify': {
+            post: {
+                tags: ['Repairs'],
+                summary: 'ส่งอีเมลแจ้งอัปเดตสถานะงานซ่อมให้ลูกค้า',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 1 },
+                    },
+                ],
+                responses: {
+                    '200': { description: 'ส่งอีเมลสำเร็จ (หรือแสดงโหมด console preview เมื่อไม่ได้ตั้ง SMTP)' },
+                    '400': { description: 'ลูกค้ารายนี้ไม่มีอีเมลในระบบ' },
+                    '404': { description: 'ไม่พบใบงานซ่อม' },
                 },
             },
         },

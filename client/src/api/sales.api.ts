@@ -12,7 +12,7 @@ import type {
   UpdateProductPayload,
   WarrantyCheckResponse,
 } from '../types';
-import { apiFetch } from './client';
+import { apiFetch, apiFetchBlob } from './client';
 
 export function listProductsApi(
   search?: string,
@@ -107,4 +107,8 @@ export function checkWarrantyApi(
   return apiFetch<ApiResponse<WarrantyCheckResponse>>(
     `/sales/warranties/check?imei=${encodeURIComponent(imei.trim())}`,
   );
+}
+
+export function getSaleReceiptPdfApi(saleId: number): Promise<Blob> {
+  return apiFetchBlob(`/sales/${saleId}/receipt.pdf`);
 }

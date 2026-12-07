@@ -8,6 +8,17 @@ import {
 import { prisma } from '../../lib/prisma';
 import type { AuthPayload } from '../../middleware/auth.middleware';
 import { AppError } from '../../middleware/error.middleware';
+import {
+  sendRepairQuoteEmail,
+  sendRepairReadyEmail,
+  sendRepairStatusNotificationEmail,
+} from '../../services/email.service';
+import { generateRepairReceiptPdf } from '../../services/pdf.service';
+import {
+  buildRepairTrackingUrl,
+  generateQrBuffer,
+  generateQrDataUrl,
+} from '../../services/qr.service';
 import type {
   CreateRepairJobInput,
   CreateRepairQuoteInput,
@@ -319,7 +330,7 @@ export async function createRepairQuote(
   input: CreateRepairQuoteInput,
   changedById: number,
 ) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const job = await tx.repairJob.findUnique({ where: { id: jobId } });
     if (!job) {
       throw new AppError('ไม่พบใบงานซ่อม', 404);
@@ -376,6 +387,19 @@ export async function createRepairQuote(
 
     return { quote, job: updatedJob };
   });
+
+  if (result.job.customer?.email) {
+    void sendRepairQuoteEmail({
+      to: result.job.customer.email,
+      customerName: result.job.customer.name,
+      jobNo: result.job.jobNo,
+      laborFee: result.quote.laborFee,
+      partsEstimate: result.quote.partsEstimate,
+      trackingUrl: buildRepairTrackingUrl(result.job.trackingToken),
+    }).catch((err) => console.warn('[Email warning]', err));
+  }
+
+  return result;
 }
 
 export async function decideRepairQuote(
@@ -453,7 +477,7 @@ export async function updateRepairStatus(
   input: UpdateRepairStatusInput,
   changedById: number,
 ) {
-  return prisma.$transaction(async (tx) => {
+  const updatedJob = await prisma.$transaction(async (tx) => {
     const job = await tx.repairJob.findUnique({
       where: { id: jobId },
       include: {
@@ -550,6 +574,17 @@ export async function updateRepairStatus(
       },
     });
   });
+
+  if (input.status === RepairStatus.ready && updatedJob.customer?.email) {
+    void sendRepairReadyEmail({
+      to: updatedJob.customer.email,
+      customerName: updatedJob.customer.name,
+      jobNo: updatedJob.jobNo,
+      trackingUrl: buildRepairTrackingUrl(updatedJob.trackingToken),
+    }).catch((err) => console.warn('[Email warning]', err));
+  }
+
+  return updatedJob;
 }
 
 export async function issuePartUsage(
@@ -667,4 +702,52 @@ export async function trackRepairJobByToken(token: string) {
   }
 
   return job;
+}
+
+export async function getRepairQrData(jobId: number) {
+  const job = await getRepairJobById(jobId);
+  const trackingUrl = buildRepairTrackingUrl(job.trackingToken);
+  const qrDataUrl = await generateQrDataUrl(trackingUrl);
+
+  return {
+    jobNo: job.jobNo,
+    trackingToken: job.trackingToken,
+    trackingUrl,
+    qrDataUrl,
+  };
+}
+
+export async function getRepairReceiptPdf(jobId: number) {
+  const job = await getRepairJobById(jobId);
+  const trackingUrl = buildRepairTrackingUrl(job.trackingToken);
+  const qrBuffer = await generateQrBuffer(trackingUrl);
+  const buffer = await generateRepairReceiptPdf(
+    { ...job, trackingUrl },
+    qrBuffer,
+  );
+
+  return {
+    filename: `${job.jobNo}.pdf`,
+    buffer,
+  };
+}
+
+export async function notifyRepairCustomer(jobId: number) {
+  const job = await getRepairJobById(jobId);
+  if (!job.customer?.email) {
+    throw new AppError('ลูกค้ารายนี้ไม่มีอีเมลในระบบ', 400);
+  }
+
+  const emailResult = await sendRepairStatusNotificationEmail({
+    to: job.customer.email,
+    customerName: job.customer.name,
+    jobNo: job.jobNo,
+    status: job.status,
+    trackingUrl: buildRepairTrackingUrl(job.trackingToken),
+  });
+
+  return {
+    to: job.customer.email,
+    ...emailResult,
+  };
 }

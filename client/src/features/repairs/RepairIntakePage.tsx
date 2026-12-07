@@ -1,12 +1,20 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { createRepairJobApi, listTechniciansApi } from '../../api/repairs.api';
+import {
+  createRepairJobApi,
+  getRepairQrApi,
+  getRepairReceiptPdfApi,
+  listTechniciansApi,
+} from '../../api/repairs.api';
 import {
   createCustomerApi,
   listCustomersApi,
   listDevicesApi,
 } from '../../api/sales.api';
-import { formatDateTime } from '../../components/formatters';
+import {
+  formatDateTime,
+  openPdfBlobInNewTab,
+} from '../../components/formatters';
 import { Modal } from '../../components/Modal';
 import { DeviceStatusBadge } from '../../components/StatusBadge';
 import {
@@ -45,6 +53,8 @@ export function RepairIntakePage() {
 
   // Created confirmation modal
   const [createdJob, setCreatedJob] = useState<RepairJob | null>(null);
+  const [createdJobQr, setCreatedJobQr] = useState<string | null>(null);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [copiedToken, setCopiedToken] = useState(false);
 
   // Walk-in customer modal
@@ -164,13 +174,22 @@ export function RepairIntakePage() {
       });
 
       if (res.data) {
-        setCreatedJob(res.data);
+        const job = res.data;
+        setCreatedJob(job);
+        setCreatedJobQr(null);
         setCopiedToken(false);
         setSymptom('');
         setSelectedDeviceId('');
         setExternalImei('');
         setExternalModelName('');
         setTechnicianId('');
+        void getRepairQrApi(job.id)
+          .then((qrRes) => {
+            if (qrRes.data?.qrDataUrl) {
+              setCreatedJobQr(qrRes.data.qrDataUrl);
+            }
+          })
+          .catch(() => {});
       }
     } catch (err) {
       setSubmitError(
@@ -612,6 +631,18 @@ export function RepairIntakePage() {
                   {copiedToken ? 'คัดลอกแล้ว' : 'คัดลอก'}
                 </button>
               </div>
+              {createdJobQr && (
+                <div className="pt-2 flex flex-col items-center gap-1">
+                  <img
+                    src={createdJobQr}
+                    alt="QR Code ติดตามงานซ่อม"
+                    className="w-36 h-36 rounded-lg border border-slate-200 bg-white p-1"
+                  />
+                  <span className="text-[11px] text-slate-500">
+                    สแกน QR Code เพื่อติดตามสถานะงานซ่อม
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap justify-end gap-2 pt-2">
@@ -621,6 +652,22 @@ export function RepairIntakePage() {
               >
                 เปิดหน้าติดตามงาน
               </Link>
+              <button
+                type="button"
+                disabled={isDownloadingPdf}
+                onClick={async () => {
+                  setIsDownloadingPdf(true);
+                  try {
+                    const blob = await getRepairReceiptPdfApi(createdJob.id);
+                    openPdfBlobInNewTab(blob, `${createdJob.jobNo}.pdf`);
+                  } finally {
+                    setIsDownloadingPdf(false);
+                  }
+                }}
+                className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
+              >
+                {isDownloadingPdf ? 'กำลังสร้าง PDF...' : 'ดาวน์โหลด PDF'}
+              </button>
               <button
                 type="button"
                 onClick={() => window.print()}

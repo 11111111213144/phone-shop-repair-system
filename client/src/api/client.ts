@@ -58,3 +58,29 @@ export async function apiFetch<T>(
 
   return payload as T;
 }
+
+export async function apiFetchBlob(
+  path: string,
+  options: RequestOptions = {},
+): Promise<Blob> {
+  const { token, headers, ...rest } = options;
+  const authToken = token !== undefined ? token : getStoredToken();
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...rest,
+    headers: {
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      ...headers,
+    },
+  });
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const message =
+      (payload && typeof payload.message === 'string' && payload.message) ||
+      `Request failed with status ${response.status}`;
+    throw new Error(message);
+  }
+
+  return response.blob();
+}

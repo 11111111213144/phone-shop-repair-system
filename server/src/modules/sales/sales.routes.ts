@@ -12,6 +12,7 @@ import {
   createCustomerHandler,
   listSalesHandler,
   getSaleByIdHandler,
+  getSaleReceiptPdfHandler,
   createSaleHandler,
   checkWarrantyHandler,
 } from './sales.controller';
@@ -35,6 +36,7 @@ router.get('/warranties/check', checkWarrantyHandler);
 
 router.get('/', listSalesHandler);
 router.post('/', createSaleHandler);
+router.get('/:id/receipt.pdf', getSaleReceiptPdfHandler);
 router.get('/:id', getSaleByIdHandler);
 
 export default router;

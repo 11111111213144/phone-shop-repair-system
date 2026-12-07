@@ -8,9 +8,12 @@ import {
   createRepairQuoteHandler,
   decideRepairQuoteHandler,
   getRepairJobByIdHandler,
+  getRepairQrHandler,
+  getRepairReceiptPdfHandler,
   issuePartUsageHandler,
   listRepairJobsHandler,
   listTechniciansHandler,
+  notifyRepairCustomerHandler,
   trackRepairJobHandler,
   updateRepairStatusHandler,
 } from './repairs.controller';
@@ -28,6 +31,9 @@ router.use(
 
 router.get('/technicians', listTechniciansHandler);
 router.get('/', listRepairJobsHandler);
+router.get('/:id/qr', getRepairQrHandler);
+router.get('/:id/receipt.pdf', getRepairReceiptPdfHandler);
+router.post('/:id/notify', notifyRepairCustomerHandler);
 router.get('/:id', getRepairJobByIdHandler);
 router.post('/', authorizeRoles(Role.manager, Role.sales), createRepairJobHandler);
 router.patch(

@@ -12,7 +12,7 @@ import type {
   Technician,
   UpdateRepairStatusPayload,
 } from '../types';
-import { apiFetch } from './client';
+import { apiFetch, apiFetchBlob } from './client';
 
 export function listTechniciansApi(): Promise<ApiResponse<Technician[]>> {
   return apiFetch<ApiResponse<Technician[]>>('/repairs/technicians');
@@ -120,4 +120,30 @@ export function trackRepairByTokenApi(
     `/repairs/track/${encodeURIComponent(token.trim())}`,
     { token: '' },
   );
+}
+
+export function getRepairQrApi(jobId: number): Promise<
+  ApiResponse<{
+    jobNo: string;
+    trackingToken: string;
+    trackingUrl: string;
+    qrDataUrl: string;
+  }>
+> {
+  return apiFetch(`/repairs/${jobId}/qr`);
+}
+
+export function getRepairReceiptPdfApi(jobId: number): Promise<Blob> {
+  return apiFetchBlob(`/repairs/${jobId}/receipt.pdf`);
+}
+
+export function notifyRepairCustomerApi(jobId: number): Promise<
+  ApiResponse<{
+    to: string;
+    delivered: boolean;
+    mode: 'smtp' | 'console';
+    messageId: string;
+  }>
+> {
+  return apiFetch(`/repairs/${jobId}/notify`, { method: 'POST' });
 }
