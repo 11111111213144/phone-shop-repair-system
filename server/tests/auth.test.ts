@@ -16,6 +16,9 @@ const mockPrisma = vi.hoisted(() => ({
   sale: {
     findMany: vi.fn().mockResolvedValue([]),
   },
+  part: {
+    findMany: vi.fn().mockResolvedValue([]),
+  },
   $transaction: vi.fn(),
 }));
 
@@ -38,6 +41,7 @@ describe('Auth & RBAC API', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockPrisma.sale.findMany.mockResolvedValue([]);
+    mockPrisma.part.findMany.mockResolvedValue([]);
   });
 
   describe('POST /api/auth/login', () => {
