@@ -19,6 +19,9 @@ const mockPrisma = vi.hoisted(() => ({
   part: {
     findMany: vi.fn().mockResolvedValue([]),
   },
+  repairJob: {
+    findUnique: vi.fn(),
+  },
   $transaction: vi.fn(),
 }));
 
@@ -220,9 +223,24 @@ describe('Auth & RBAC API', () => {
     });
 
     it('allows public GET /api/repairs/track/:token without token', async () => {
+      mockPrisma.repairJob.findUnique.mockResolvedValue({
+        jobNo: 'RP-20261207-0001',
+        trackingToken: 'sample-token',
+        status: 'received',
+        symptom: 'หน้าจอแตก',
+        diagnosis: null,
+        receivedAt: new Date('2026-12-07T00:00:00Z'),
+        notifiedAt: null,
+        deliveredAt: null,
+        device: { modelName: 'iPhone 15', product: null },
+        quotes: [],
+        statusLogs: [],
+        warranty: null,
+      });
+
       const res = await request(app).get('/api/repairs/track/sample-token');
       expect(res.status).toBe(200);
-      expect(res.body.trackingToken).toBe('sample-token');
+      expect(res.body.data.trackingToken).toBe('sample-token');
     });
   });
 });

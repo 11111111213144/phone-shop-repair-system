@@ -333,5 +333,429 @@ export const swaggerSpec = {
                 },
             },
         },
+        '/parts': {
+            get: {
+                tags: ['Parts'],
+                summary: 'ดู/ค้นหาอะไหล่ในคลัง',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'lowStock',
+                        in: 'query',
+                        required: false,
+                        schema: { type: 'string', enum: ['true', 'false'] },
+                        description: 'กรองเฉพาะอะไหล่ที่สต็อกต่ำกว่าหรือเท่ากับขั้นต่ำ',
+                    },
+                    {
+                        name: 'search',
+                        in: 'query',
+                        required: false,
+                        schema: { type: 'string' },
+                        description: 'ค้นหาจากรหัสหรือชื่ออะไหล่',
+                    },
+                ],
+                responses: {
+                    '200': { description: 'รายการอะไหล่' },
+                    '401': { description: 'Unauthorized' },
+                },
+            },
+            post: {
+                tags: ['Parts'],
+                summary: 'เพิ่มรายการอะไหล่ใหม่',
+                security: [{ bearerAuth: [] }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['partNo', 'name', 'stockQty', 'minQty', 'unitPrice'],
+                                properties: {
+                                    partNo: { type: 'string', example: 'BAT-IP15' },
+                                    name: { type: 'string', example: 'แบตเตอรี่ iPhone 15' },
+                                    stockQty: { type: 'integer', example: 10 },
+                                    minQty: { type: 'integer', example: 3 },
+                                    unitPrice: { type: 'number', example: 1200 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '201': { description: 'เพิ่มอะไหล่สำเร็จ' },
+                    '400': { description: 'ข้อมูลไม่ถูกต้อง' },
+                    '409': { description: 'รหัสอะไหล่ซ้ำ' },
+                },
+            },
+        },
+        '/parts/{id}': {
+            patch: {
+                tags: ['Parts'],
+                summary: 'แก้ไขข้อมูลหรือปรับสต็อกอะไหล่',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 1 },
+                    },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                properties: {
+                                    name: { type: 'string', example: 'แบตเตอรี่ iPhone 15 แท้' },
+                                    minQty: { type: 'integer', example: 4 },
+                                    unitPrice: { type: 'number', example: 1350 },
+                                    adjustQty: { type: 'integer', example: 5 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '200': { description: 'อัปเดตสำเร็จ' },
+                    '400': { description: 'ข้อมูลไม่ถูกต้อง' },
+                    '404': { description: 'ไม่พบอะไหล่' },
+                    '409': { description: 'สต็อกไม่เพียงพอ' },
+                },
+            },
+        },
+        '/repairs/technicians': {
+            get: {
+                tags: ['Repairs'],
+                summary: 'ดึงรายชื่อช่างซ่อมที่เปิดใช้งาน',
+                security: [{ bearerAuth: [] }],
+                responses: {
+                    '200': { description: 'รายชื่อช่างซ่อม' },
+                    '401': { description: 'Unauthorized' },
+                },
+            },
+        },
+        '/repairs': {
+            get: {
+                tags: ['Repairs'],
+                summary: 'ดู/ค้นหารายการงานซ่อม',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'status',
+                        in: 'query',
+                        required: false,
+                        schema: {
+                            type: 'string',
+                            enum: [
+                                'received',
+                                'diagnosed',
+                                'awaiting_approval',
+                                'approved',
+                                'rejected',
+                                'repairing',
+                                'ready',
+                                'delivered',
+                            ],
+                        },
+                    },
+                    {
+                        name: 'technicianId',
+                        in: 'query',
+                        required: false,
+                        schema: { type: 'integer' },
+                    },
+                    {
+                        name: 'mine',
+                        in: 'query',
+                        required: false,
+                        schema: { type: 'string', enum: ['true', 'false'] },
+                        description: 'สำหรับช่างกรองเฉพาะงานที่ได้รับมอบหมาย',
+                    },
+                    {
+                        name: 'search',
+                        in: 'query',
+                        required: false,
+                        schema: { type: 'string' },
+                        description: 'ค้นหาจากเลขใบงาน IMEI ชื่อ หรือเบอร์โทรลูกค้า',
+                    },
+                ],
+                responses: {
+                    '200': { description: 'รายการงานซ่อม' },
+                    '401': { description: 'Unauthorized' },
+                },
+            },
+            post: {
+                tags: ['Repairs'],
+                summary: 'รับเครื่องซ่อมใหม่ (Transaction)',
+                security: [{ bearerAuth: [] }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['customerId', 'symptom'],
+                                properties: {
+                                    customerId: { type: 'integer', example: 1 },
+                                    deviceId: { type: 'integer', example: 1 },
+                                    imei: { type: 'string', example: '356789123456789' },
+                                    modelName: { type: 'string', example: 'iPhone 14 Pro' },
+                                    symptom: { type: 'string', example: 'หน้าจอแตก ทัชสกรีนไม่ติด' },
+                                    technicianId: { type: 'integer', example: 1 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '201': { description: 'เปิดใบรับซ่อมสำเร็จ' },
+                    '400': { description: 'ข้อมูลไม่ถูกต้อง' },
+                    '404': { description: 'ไม่พบลูกค้า เครื่อง หรือช่างซ่อม' },
+                    '409': { description: 'ไม่สามารถรับซ่อมเครื่องที่อยู่ในสต็อกขายได้' },
+                },
+            },
+        },
+        '/repairs/{id}': {
+            get: {
+                tags: ['Repairs'],
+                summary: 'ดูรายละเอียดใบงานซ่อมตาม ID',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 1 },
+                    },
+                ],
+                responses: {
+                    '200': { description: 'รายละเอียดใบงานซ่อม' },
+                    '400': { description: 'รหัสใบงานไม่ถูกต้อง' },
+                    '404': { description: 'ไม่พบใบงานซ่อม' },
+                },
+            },
+        },
+        '/repairs/{id}/assign': {
+            patch: {
+                tags: ['Repairs'],
+                summary: 'มอบหมายหรือเปลี่ยนช่างซ่อม',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 1 },
+                    },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['technicianId'],
+                                properties: {
+                                    technicianId: { type: 'integer', example: 1 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '200': { description: 'มอบหมายช่างสำเร็จ' },
+                    '400': { description: 'ข้อมูลหรือสถานะบัญชีช่างไม่ถูกต้อง' },
+                    '404': { description: 'ไม่พบใบงานหรือช่างซ่อม' },
+                    '409': { description: 'งานซ่อมส่งมอบแล้ว ไม่สามารถเปลี่ยนช่างได้' },
+                },
+            },
+        },
+        '/repairs/{id}/quotes': {
+            post: {
+                tags: ['Repairs'],
+                summary: 'สร้างใบเสนอราคาและส่งอนุมัติ (diagnosed -> awaiting_approval)',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 1 },
+                    },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['laborFee', 'partsEstimate'],
+                                properties: {
+                                    laborFee: { type: 'number', example: 500 },
+                                    partsEstimate: { type: 'number', example: 2500 },
+                                    diagnosis: { type: 'string', example: 'จอ OLED แตก ต้องเปลี่ยนชุดจอใหม่' },
+                                    note: { type: 'string', example: 'แจ้งราคาซ่อมให้ลูกค้าทางโทรศัพท์' },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '201': { description: 'สร้างใบเสนอราคาสำเร็จ' },
+                    '400': { description: 'ข้อมูลไม่ถูกต้อง' },
+                    '404': { description: 'ไม่พบใบงานซ่อม' },
+                    '409': { description: 'สถานะใบงานไม่อนุญาตให้เสนอราคา' },
+                },
+            },
+        },
+        '/repairs/{id}/quotes/{quoteId}/decide': {
+            patch: {
+                tags: ['Repairs'],
+                summary: 'บันทึกลูกค้าอนุมัติหรือปฏิเสธใบเสนอราคา',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 1 },
+                    },
+                    {
+                        name: 'quoteId',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 1 },
+                    },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['decision'],
+                                properties: {
+                                    decision: { type: 'string', enum: ['approved', 'rejected'], example: 'approved' },
+                                    note: { type: 'string', example: 'ลูกค้ายืนยันซ่อม' },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '200': { description: 'บันทึกการตัดสินใจสำเร็จ' },
+                    '400': { description: 'ข้อมูลไม่ถูกต้อง' },
+                    '404': { description: 'ไม่พบใบงานหรือใบเสนอราคา' },
+                    '409': { description: 'สถานะไม่อนุญาตหรือตัดสินใจซ้ำ' },
+                },
+            },
+        },
+        '/repairs/{id}/status': {
+            patch: {
+                tags: ['Repairs'],
+                summary: 'เปลี่ยนสถานะงานซ่อมตาม State Machine (พร้อมออกประกันซ่อมเมื่อ delivered)',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 1 },
+                    },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['status'],
+                                properties: {
+                                    status: {
+                                        type: 'string',
+                                        enum: [
+                                            'received',
+                                            'diagnosed',
+                                            'awaiting_approval',
+                                            'approved',
+                                            'rejected',
+                                            'repairing',
+                                            'ready',
+                                            'delivered',
+                                        ],
+                                        example: 'diagnosed',
+                                    },
+                                    diagnosis: { type: 'string', example: 'สายแพรจอขาดและแบตเสื่อม' },
+                                    note: { type: 'string', example: 'ตรวจเช็กเครื่องเบื้องต้นแล้ว' },
+                                    warrantyDays: { type: 'integer', example: 90 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '200': { description: 'เปลี่ยนสถานะสำเร็จ' },
+                    '400': { description: 'ข้อมูลไม่ถูกต้องหรือไม่ได้ระบุ diagnosis' },
+                    '404': { description: 'ไม่พบใบงานซ่อม' },
+                    '409': { description: 'ไม่สามารถเปลี่ยนข้ามขั้นตอนสถานะได้' },
+                },
+            },
+        },
+        '/repairs/{id}/parts': {
+            post: {
+                tags: ['Repairs'],
+                summary: 'เบิกอะไหล่เข้างานซ่อมแบบตัดสต็อก Atomic',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 1 },
+                    },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['partId', 'qty'],
+                                properties: {
+                                    partId: { type: 'integer', example: 1 },
+                                    qty: { type: 'integer', example: 1 },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '201': { description: 'เบิกอะไหล่สำเร็จ' },
+                    '400': { description: 'ข้อมูลไม่ถูกต้อง' },
+                    '404': { description: 'ไม่พบใบงานซ่อมหรืออะไหล่' },
+                    '409': { description: 'สถานะงานไม่พร้อมเบิกหรืออะไหล่ในคลังไม่เพียงพอ' },
+                },
+            },
+        },
+        '/repairs/track/{token}': {
+            get: {
+                tags: ['Repairs'],
+                summary: 'ติดตามสถานะงานซ่อมด้วย tracking token (Public)',
+                parameters: [
+                    {
+                        name: 'token',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'string', example: 'sample-token' },
+                    },
+                ],
+                responses: {
+                    '200': { description: 'ข้อมูลติดตามสถานะงานซ่อม' },
+                    '404': { description: 'ไม่พบข้อมูลงานซ่อมสำหรับรหัสติดตามนี้' },
+                },
+            },
+        },
     },
 };
