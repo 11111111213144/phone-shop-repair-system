@@ -4,7 +4,11 @@ import { LoginPage, UnauthorizedPage, UsersPage } from '../features/auth';
 import { DashboardPage } from '../features/dashboard';
 import { PartsPage } from '../features/parts';
 import { RepairsPage } from '../features/repairs';
-import { SalesPage } from '../features/sales';
+import {
+  DevicesStockPage,
+  SalesPage,
+  WarrantyCheckPage,
+} from '../features/sales';
 import { USER_ROLES } from '../types';
 import { ProtectedRoute } from './ProtectedRoute';
 
@@ -28,6 +32,8 @@ export function AppRouter() {
               }
             >
               <Route path="/sales" element={<SalesPage />} />
+              <Route path="/sales/devices" element={<DevicesStockPage />} />
+              <Route path="/sales/warranties" element={<WarrantyCheckPage />} />
             </Route>
 
             <Route
