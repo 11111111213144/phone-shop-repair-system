@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './useAuth';
 
 const DEV_ACCOUNTS = [
@@ -106,6 +106,16 @@ export function LoginPage() {
             {isSubmitting ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบ'}
           </button>
         </form>
+
+        <div className="mt-5 text-center text-xs text-slate-600">
+          ลูกค้าต้องการเช็กสถานะซ่อม?{' '}
+          <Link
+            to="/track"
+            className="font-semibold text-sky-600 hover:text-sky-700"
+          >
+            ติดตามงานซ่อมที่นี่
+          </Link>
+        </div>
 
         {import.meta.env.DEV && (
           <div className="mt-6 pt-5 border-t border-slate-200">
