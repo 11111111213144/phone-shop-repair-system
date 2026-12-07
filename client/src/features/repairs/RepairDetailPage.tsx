@@ -6,15 +6,20 @@ import {
   createRepairQuoteApi,
   decideRepairQuoteApi,
   getRepairJobByIdApi,
+  getRepairQrApi,
+  getRepairReceiptPdfApi,
   issuePartUsageApi,
   listTechniciansApi,
+  notifyRepairCustomerApi,
   updateRepairStatusApi,
 } from '../../api/repairs.api';
 import {
   formatCurrency,
   formatDate,
   formatDateTime,
+  openPdfBlobInNewTab,
 } from '../../components/formatters';
+import { Modal } from '../../components/Modal';
 import { REPAIR_STATUS_META } from '../../components/repairStatusMeta';
 import {
   DeviceStatusBadge,
@@ -62,6 +67,15 @@ export function RepairDetailPage() {
   const [issuePartId, setIssuePartId] = useState<number | ''>('');
   const [issueQty, setIssueQty] = useState('1');
   const [copiedTracking, setCopiedTracking] = useState(false);
+
+  // Services UI state (PDF, QR, Email)
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [qrPayload, setQrPayload] = useState<{
+    trackingUrl: string;
+    qrDataUrl: string;
+  } | null>(null);
+  const [isSendingEmail, setIsSendingEmail] = useState(false);
 
   const canAssign =
     user?.role === USER_ROLES.MANAGER || user?.role === USER_ROLES.SALES;
@@ -281,6 +295,65 @@ export function RepairDetailPage() {
     }
   }
 
+  async function handleDownloadPdf() {
+    if (!job) return;
+    setActionError(null);
+    setIsDownloadingPdf(true);
+    try {
+      const blob = await getRepairReceiptPdfApi(job.id);
+      openPdfBlobInNewTab(blob, `${job.jobNo}.pdf`);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'ไม่สามารถสร้างไฟล์ PDF ได้',
+      );
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  }
+
+  async function handleOpenQrModal() {
+    if (!job) return;
+    setActionError(null);
+    try {
+      const res = await getRepairQrApi(job.id);
+      if (res.data) {
+        setQrPayload({
+          trackingUrl: res.data.trackingUrl,
+          qrDataUrl: res.data.qrDataUrl,
+        });
+        setIsQrModalOpen(true);
+      }
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'ไม่สามารถสร้าง QR Code ได้',
+      );
+    }
+  }
+
+  async function handleSendNotificationEmail() {
+    if (!job) return;
+    setActionError(null);
+    setActionSuccess(null);
+    setIsSendingEmail(true);
+    try {
+      const res = await notifyRepairCustomerApi(job.id);
+      const info = res.data;
+      if (info) {
+        setActionSuccess(
+          info.mode === 'smtp'
+            ? `ส่งอีเมลแจ้งลูกค้า (${info.to}) เรียบร้อยแล้ว`
+            : `สร้างการแจ้งเตือนอีเมลถึง ${info.to} แล้ว (โหมด Console Preview — ยังไม่ได้ตั้งค่า SMTP)`,
+        );
+      }
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'ส่งอีเมลแจ้งลูกค้าไม่สำเร็จ',
+      );
+    } finally {
+      setIsSendingEmail(false);
+    }
+  }
+
   if (!Number.isInteger(jobId) || jobId <= 0) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center">
@@ -338,6 +411,29 @@ export function RepairDetailPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={isDownloadingPdf}
+            onClick={() => void handleDownloadPdf()}
+            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
+          >
+            {isDownloadingPdf ? 'กำลังสร้าง PDF...' : 'PDF ใบรับซ่อม'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleOpenQrModal()}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+          >
+            QR Code
+          </button>
+          <button
+            type="button"
+            disabled={isSendingEmail}
+            onClick={() => void handleSendNotificationEmail()}
+            className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 cursor-pointer"
+          >
+            {isSendingEmail ? 'กำลังส่ง...' : 'ส่งอีเมลแจ้งลูกค้า'}
+          </button>
           <button
             type="button"
             onClick={() => void handleCopyTracking(job.trackingToken)}
@@ -981,6 +1077,36 @@ export function RepairDetailPage() {
           </section>
         </div>
       </div>
+
+      {/* QR Code Modal */}
+      <Modal
+        open={isQrModalOpen}
+        title={`QR Code ติดตามงาน ${job.jobNo}`}
+        onClose={() => setIsQrModalOpen(false)}
+      >
+        {qrPayload && (
+          <div className="flex flex-col items-center gap-4 text-center">
+            <img
+              src={qrPayload.qrDataUrl}
+              alt="QR Code ติดตามงานซ่อม"
+              className="w-56 h-56 rounded-xl border border-slate-200 bg-white p-2"
+            />
+            <div className="w-full space-y-1">
+              <p className="text-xs text-slate-500">ลิงก์ติดตามงานซ่อมสำหรับลูกค้า</p>
+              <p className="font-mono text-xs text-slate-800 break-all bg-slate-50 rounded-lg border border-slate-200 p-2.5">
+                {qrPayload.trackingUrl}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsQrModalOpen(false)}
+              className="rounded-lg bg-slate-900 px-5 py-2 text-sm font-semibold text-white hover:bg-slate-800 cursor-pointer"
+            >
+              ปิด
+            </button>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

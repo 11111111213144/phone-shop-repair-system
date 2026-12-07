@@ -20,6 +20,7 @@ import {
   createSale,
   listSales,
   getSaleById,
+  getSaleReceiptPdf,
   checkWarrantyByImei,
 } from './sales.service';
 
@@ -184,6 +185,26 @@ export async function checkWarrantyHandler(
         const { imei } = checkWarrantyQuerySchema.parse(req.query);
         const data = await checkWarrantyByImei(imei);
         res.json({ success: true, data });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function getSaleReceiptPdfHandler(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+) {
+    try {
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id <= 0) {
+            throw new AppError('รหัสรายการขายไม่ถูกต้อง', 400);
+        }
+
+        const { filename, buffer } = await getSaleReceiptPdf(id);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+        res.send(buffer);
     } catch (error) {
         next(error);
     }

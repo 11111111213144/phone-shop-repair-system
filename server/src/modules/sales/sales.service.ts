@@ -1,5 +1,7 @@
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../middleware/error.middleware';
+import { sendSaleReceiptEmail } from '../../services/email.service';
+import { generateSaleReceiptPdf } from '../../services/pdf.service';
 
 import type { CreateProductInput, UpdateProductInput, CreateDeviceInput
             , ListDevicesQuery, CreateCustomerInput, CreateSaleInput} from './sales.schema';
@@ -158,7 +160,7 @@ function formatDatePrefix(date: Date): string {
 }
 
 export async function createSale(input: CreateSaleInput, soldById: number) {
-  return prisma.$transaction(async (tx) => {
+  const createdSale = await prisma.$transaction(async (tx) => {
     // 1) เช็กว่ามีลูกค้าและเครื่องอยู่จริง
     const customer = await tx.customer.findUnique({
       where: { id: input.customerId },
@@ -242,6 +244,23 @@ export async function createSale(input: CreateSaleInput, soldById: number) {
       },
     });
   });
+
+  if (createdSale.customer?.email) {
+    const deviceLabel = createdSale.device.product
+      ? `${createdSale.device.product.brand} ${createdSale.device.product.model}`
+      : createdSale.device.modelName || 'Mobile Device';
+
+    void sendSaleReceiptEmail({
+      to: createdSale.customer.email,
+      customerName: createdSale.customer.name,
+      saleNo: createdSale.saleNo,
+      deviceLabel,
+      imei: createdSale.device.imei,
+      total: createdSale.total,
+    }).catch((err) => console.warn('[Email warning]', err));
+  }
+
+  return createdSale;
 }
 
 export async function listSales() {
@@ -272,6 +291,15 @@ export async function getSaleById(id: number) {
   }
 
   return sale;
+}
+
+export async function getSaleReceiptPdf(id: number) {
+  const sale = await getSaleById(id);
+  const buffer = await generateSaleReceiptPdf(sale);
+  return {
+    filename: `${sale.saleNo}.pdf`,
+    buffer,
+  };
 }
 
 export async function checkWarrantyByImei(imei: string) {

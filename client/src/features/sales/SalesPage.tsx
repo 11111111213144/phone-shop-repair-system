@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   createCustomerApi,
   createSaleApi,
+  getSaleReceiptPdfApi,
   listCustomersApi,
   listDevicesApi,
   listSalesApi,
@@ -11,6 +12,7 @@ import {
   formatCurrency,
   formatDate,
   formatDateTime,
+  openPdfBlobInNewTab,
 } from '../../components/formatters';
 import { Modal } from '../../components/Modal';
 import { PaymentMethodBadge } from '../../components/StatusBadge';
@@ -50,6 +52,7 @@ export function SalesPage() {
 
   // Receipt modal
   const [activeReceipt, setActiveReceipt] = useState<Sale | null>(null);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   // Walk-in customer modal
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
@@ -704,6 +707,22 @@ export function SalesPage() {
               >
                 ตรวจสอบประกัน IMEI นี้
               </Link>
+              <button
+                type="button"
+                disabled={isDownloadingPdf}
+                onClick={async () => {
+                  setIsDownloadingPdf(true);
+                  try {
+                    const blob = await getSaleReceiptPdfApi(activeReceipt.id);
+                    openPdfBlobInNewTab(blob, `${activeReceipt.saleNo}.pdf`);
+                  } finally {
+                    setIsDownloadingPdf(false);
+                  }
+                }}
+                className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
+              >
+                {isDownloadingPdf ? 'กำลังสร้าง PDF...' : 'ดาวน์โหลด PDF'}
+              </button>
               <button
                 type="button"
                 onClick={() => window.print()}

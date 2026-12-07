@@ -15,9 +15,12 @@ import {
   createRepairQuote,
   decideRepairQuote,
   getRepairJobById,
+  getRepairQrData,
+  getRepairReceiptPdf,
   issuePartUsage,
   listActiveTechnicians,
   listRepairJobs,
+  notifyRepairCustomer,
   trackRepairJobByToken,
   updateRepairStatus,
 } from './repairs.service';
@@ -197,6 +200,50 @@ export async function issuePartUsageHandler(
     const input = issuePartUsageSchema.parse(req.body);
     const data = await issuePartUsage(id, input, req.user.userId);
     res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getRepairQrHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const id = parsePositiveIntId(req.params.id, 'รหัสใบงานซ่อมไม่ถูกต้อง');
+    const data = await getRepairQrData(id);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getRepairReceiptPdfHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const id = parsePositiveIntId(req.params.id, 'รหัสใบงานซ่อมไม่ถูกต้อง');
+    const { filename, buffer } = await getRepairReceiptPdf(id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+    res.send(buffer);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function notifyRepairCustomerHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const id = parsePositiveIntId(req.params.id, 'รหัสใบงานซ่อมไม่ถูกต้อง');
+    const data = await notifyRepairCustomer(id);
+    res.json({ success: true, data });
   } catch (error) {
     next(error);
   }
