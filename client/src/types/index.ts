@@ -27,5 +27,6 @@ export interface ApiResponse<T> {
   message?: string;
 }
 
+export * from './admin';
 export * from './repairs';
 export * from './sales';

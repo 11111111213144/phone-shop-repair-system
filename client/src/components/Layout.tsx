@@ -64,6 +64,11 @@ const navItems: NavItem[] = [
     allowedRoles: [USER_ROLES.CUSTOMER],
   },
   {
+    to: '/reports',
+    label: 'รายงานรายได้',
+    allowedRoles: [USER_ROLES.MANAGER],
+  },
+  {
     to: '/users',
     label: 'จัดการผู้ใช้งาน',
     allowedRoles: [USER_ROLES.MANAGER],

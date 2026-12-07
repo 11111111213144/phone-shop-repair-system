@@ -1,7 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from '../components/Layout';
 import { LoginPage, UnauthorizedPage, UsersPage } from '../features/auth';
-import { DashboardPage } from '../features/dashboard';
+import { DashboardPage, ReportsPage } from '../features/dashboard';
 import { PartsPage } from '../features/parts';
 import {
   PublicTrackingPage,
@@ -92,6 +92,7 @@ export function AppRouter() {
             <Route
               element={<ProtectedRoute allowedRoles={[USER_ROLES.MANAGER]} />}
             >
+              <Route path="/reports" element={<ReportsPage />} />
               <Route path="/users" element={<UsersPage />} />
             </Route>
           </Route>
