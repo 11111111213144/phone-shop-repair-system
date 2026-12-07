@@ -834,5 +834,149 @@ export const swaggerSpec = {
                 },
             },
         },
+        '/users': {
+            get: {
+                tags: ['Users'],
+                summary: 'ดู/ค้นหารายชื่อผู้ใช้งาน (Manager เท่านั้น)',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'role',
+                        in: 'query',
+                        required: false,
+                        schema: {
+                            type: 'string',
+                            enum: ['manager', 'sales', 'technician', 'customer'],
+                        },
+                    },
+                    {
+                        name: 'isActive',
+                        in: 'query',
+                        required: false,
+                        schema: { type: 'string', enum: ['true', 'false'] },
+                    },
+                    {
+                        name: 'search',
+                        in: 'query',
+                        required: false,
+                        schema: { type: 'string' },
+                    },
+                ],
+                responses: {
+                    '200': { description: 'รายชื่อผู้ใช้งาน' },
+                    '403': { description: 'Forbidden' },
+                },
+            },
+            post: {
+                tags: ['Users'],
+                summary: 'สร้างบัญชีผู้ใช้งานใหม่ (Manager เท่านั้น)',
+                security: [{ bearerAuth: [] }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['email', 'password', 'fullName', 'role'],
+                                properties: {
+                                    email: { type: 'string', example: 'tech2@phoneshop.local' },
+                                    password: { type: 'string', example: 'password1234' },
+                                    fullName: { type: 'string', example: 'ช่างบี ซ่อมไว' },
+                                    role: {
+                                        type: 'string',
+                                        enum: ['manager', 'sales', 'technician', 'customer'],
+                                        example: 'technician',
+                                    },
+                                    specialty: { type: 'string', example: 'ซ่อมบอร์ด iPhone' },
+                                    phone: { type: 'string', example: '0891112222' },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '201': { description: 'สร้างผู้ใช้งานสำเร็จ' },
+                    '400': { description: 'ข้อมูลไม่ถูกต้อง' },
+                    '409': { description: 'อีเมลหรือเบอร์โทรซ้ำ' },
+                },
+            },
+        },
+        '/users/{id}': {
+            patch: {
+                tags: ['Users'],
+                summary: 'แก้ไขข้อมูล เปลี่ยนสิทธิ์ หรือระงับ/เปิดบัญชีผู้ใช้ (Manager เท่านั้น)',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 2 },
+                    },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                properties: {
+                                    fullName: { type: 'string' },
+                                    role: {
+                                        type: 'string',
+                                        enum: ['manager', 'sales', 'technician', 'customer'],
+                                    },
+                                    isActive: { type: 'boolean' },
+                                    password: { type: 'string' },
+                                    specialty: { type: 'string' },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '200': { description: 'อัปเดตสำเร็จ' },
+                    '400': { description: 'ข้อมูลไม่ถูกต้องหรือแก้สิทธิ์/ระงับตัวเอง' },
+                    '404': { description: 'ไม่พบผู้ใช้งาน' },
+                },
+            },
+        },
+        '/reports/dashboard': {
+            get: {
+                tags: ['Reports'],
+                summary: 'สรุปข้อมูล Dashboard ยอดขาย งานซ่อม สต็อกเครื่อง และอะไหล่ใกล้หมด',
+                security: [{ bearerAuth: [] }],
+                responses: {
+                    '200': { description: 'ข้อมูล Dashboard' },
+                    '403': { description: 'Forbidden' },
+                },
+            },
+        },
+        '/reports/revenue': {
+            get: {
+                tags: ['Reports'],
+                summary: 'รายงานรายได้แยกการขายและงานซ่อมตามช่วงวันที่ (Manager เท่านั้น)',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'from',
+                        in: 'query',
+                        required: false,
+                        schema: { type: 'string', example: '2026-12-01' },
+                    },
+                    {
+                        name: 'to',
+                        in: 'query',
+                        required: false,
+                        schema: { type: 'string', example: '2026-12-31' },
+                    },
+                ],
+                responses: {
+                    '200': { description: 'รายงานรายได้' },
+                    '400': { description: 'รูปแบบวันที่ไม่ถูกต้อง' },
+                    '403': { description: 'Forbidden' },
+                },
+            },
+        },
     },
 };
