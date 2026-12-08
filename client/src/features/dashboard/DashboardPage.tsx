@@ -95,7 +95,7 @@ export function DashboardPage() {
   }, [isCustomer, isManager]);
 
   if (isCustomer && user) {
-    return <Navigate to="/my-repairs" replace />;
+    return <Navigate to="/track" replace />;
   }
 
   const canAccessSales =

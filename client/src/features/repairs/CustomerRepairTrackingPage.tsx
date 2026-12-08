@@ -13,8 +13,12 @@ import {
 } from 'lucide-react';
 import {
   decideMyCustomerRepairQuoteApi,
+  decideRepairQuoteApi,
   getMyCustomerRepairReceiptPdfApi,
+  getRepairJobByIdApi,
+  getRepairReceiptPdfApi,
   listMyCustomerRepairJobsApi,
+  listRepairJobsApi,
 } from '../../api/repairs.api';
 import {
   formatCurrency,
@@ -31,9 +35,11 @@ import { useToast } from '../../components/useToast';
 import {
   QUOTE_STATUS,
   REPAIR_STATUS,
+  USER_ROLES,
   type RepairJob,
   type RepairStatus,
 } from '../../types';
+import { useAuth } from '../auth';
 
 const NORMAL_STEPS: Array<{ status: RepairStatus; label: string }> = [
   { status: REPAIR_STATUS.RECEIVED, label: 'รับเครื่องแล้ว' },
@@ -54,52 +60,85 @@ const REJECTED_STEPS: Array<{ status: RepairStatus; label: string }> = [
   { status: REPAIR_STATUS.DELIVERED, label: 'ส่งมอบคืนเรียบร้อย' },
 ];
 
-export function CustomerRepairTrackingPage() {
+function pickDefaultJobId(
+  loaded: RepairJob[],
+  initialToken?: string,
+): number | null {
+  const cleanedToken = initialToken?.trim();
+  if (cleanedToken) {
+    const matched = loaded.find((j) => j.trackingToken === cleanedToken);
+    if (matched) return matched.id;
+  }
+  const waiting = loaded.find(
+    (j) => j.status === REPAIR_STATUS.AWAITING_APPROVAL,
+  );
+  return waiting?.id ?? loaded[0]?.id ?? null;
+}
+
+export function CustomerRepairTrackingPage({
+  initialToken,
+}: {
+  initialToken?: string;
+}) {
+  const { user } = useAuth();
   const { addToast } = useToast();
+
+  const isCustomer = user?.role === USER_ROLES.CUSTOMER;
+  const canDecideQuote =
+    isCustomer ||
+    user?.role === USER_ROLES.MANAGER ||
+    user?.role === USER_ROLES.SALES;
 
   const [jobs, setJobs] = useState<RepairJob[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
+  const [staffDetail, setStaffDetail] = useState<RepairJob | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isDeciding, setIsDeciding] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
-  const loadMyJobs = useCallback(async () => {
+  const loadJobs = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await listMyCustomerRepairJobsApi();
+      const res = isCustomer
+        ? await listMyCustomerRepairJobsApi()
+        : await listRepairJobsApi();
       const loaded = res.data ?? [];
       setJobs(loaded);
-      setSelectedJobId((prev) => {
-        if (prev && loaded.some((j) => j.id === prev)) return prev;
-        const waiting = loaded.find(
-          (j) => j.status === REPAIR_STATUS.AWAITING_APPROVAL,
-        );
-        return waiting?.id ?? loaded[0]?.id ?? null;
-      });
+      const nextId =
+        selectedJobId && loaded.some((j) => j.id === selectedJobId)
+          ? selectedJobId
+          : pickDefaultJobId(loaded, initialToken);
+      setSelectedJobId(nextId);
+
+      if (!isCustomer && nextId) {
+        const detailRes = await getRepairJobByIdApi(nextId);
+        setStaffDetail(detailRes.data ?? null);
+      }
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : 'ไม่สามารถโหลดข้อมูลงานซ่อมของคุณได้',
+          : 'ไม่สามารถโหลดข้อมูลงานซ่อมได้',
       );
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [isCustomer, initialToken, selectedJobId]);
 
   useEffect(() => {
     let cancelled = false;
-    listMyCustomerRepairJobsApi()
+    const request = isCustomer
+      ? listMyCustomerRepairJobsApi()
+      : listRepairJobsApi();
+
+    request
       .then((res) => {
         if (cancelled) return;
         const loaded = res.data ?? [];
         setJobs(loaded);
-        const waiting = loaded.find(
-          (j) => j.status === REPAIR_STATUS.AWAITING_APPROVAL,
-        );
-        setSelectedJobId(waiting?.id ?? loaded[0]?.id ?? null);
+        setSelectedJobId(pickDefaultJobId(loaded, initialToken));
         setError(null);
       })
       .catch((err) => {
@@ -107,21 +146,44 @@ export function CustomerRepairTrackingPage() {
         setError(
           err instanceof Error
             ? err.message
-            : 'ไม่สามารถโหลดข้อมูลงานซ่อมของคุณได้',
+            : 'ไม่สามารถโหลดข้อมูลงานซ่อมได้',
         );
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
       });
+
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isCustomer, initialToken]);
 
-  const selectedJob = useMemo(
-    () => jobs.find((j) => j.id === selectedJobId) ?? jobs[0] ?? null,
-    [jobs, selectedJobId],
-  );
+  useEffect(() => {
+    if (isCustomer || !selectedJobId) return;
+    let cancelled = false;
+
+    getRepairJobByIdApi(selectedJobId)
+      .then((res) => {
+        if (cancelled) return;
+        setStaffDetail(res.data ?? null);
+      })
+      .catch(() => {
+        // Fallback to list item if detail fails
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isCustomer, selectedJobId]);
+
+  const selectedJob = useMemo(() => {
+    const summary = jobs.find((j) => j.id === selectedJobId) ?? jobs[0] ?? null;
+    if (isCustomer || !summary) return summary;
+    if (staffDetail && staffDetail.id === summary.id) {
+      return staffDetail;
+    }
+    return summary;
+  }, [jobs, selectedJobId, isCustomer, staffDetail]);
 
   const latestQuote = selectedJob?.quotes?.[0] ?? null;
   const pendingQuote =
@@ -140,13 +202,19 @@ export function CustomerRepairTrackingPage() {
     : -1;
 
   async function handleQuoteDecision(decision: 'approved' | 'rejected') {
-    if (!selectedJob || !pendingQuote) return;
+    if (!selectedJob || !pendingQuote || !canDecideQuote) return;
     setIsDeciding(true);
     try {
-      await decideMyCustomerRepairQuoteApi(selectedJob.id, pendingQuote.id, {
-        decision,
-      });
-      await loadMyJobs();
+      if (isCustomer) {
+        await decideMyCustomerRepairQuoteApi(selectedJob.id, pendingQuote.id, {
+          decision,
+        });
+      } else {
+        await decideRepairQuoteApi(selectedJob.id, pendingQuote.id, {
+          decision,
+        });
+      }
+      await loadJobs();
       addToast(
         decision === 'approved'
           ? 'อนุมัติให้ซ่อมเรียบร้อยแล้ว!'
@@ -170,7 +238,9 @@ export function CustomerRepairTrackingPage() {
   async function handleDownloadPdf(job: RepairJob) {
     setIsDownloadingPdf(true);
     try {
-      const blob = await getMyCustomerRepairReceiptPdfApi(job.id);
+      const blob = isCustomer
+        ? await getMyCustomerRepairReceiptPdfApi(job.id)
+        : await getRepairReceiptPdfApi(job.id);
       openPdfBlobInNewTab(blob, `receipt-${job.jobNo}.pdf`);
     } catch (err) {
       addToast(
@@ -206,11 +276,12 @@ export function CustomerRepairTrackingPage() {
             className="flex-1 min-w-[220px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:bg-white focus:border-blue-500"
           >
             {jobs.length === 0 ? (
-              <option value="">ยังไม่มีใบงานซ่อมในบัญชีของคุณ</option>
+              <option value="">ยังไม่มีใบงานซ่อมในระบบ</option>
             ) : (
               jobs.map((j) => (
                 <option key={j.id} value={j.id}>
-                  {j.jobNo} · {getDeviceLabel(j)} (
+                  {j.jobNo} · {getDeviceLabel(j)}
+                  {!isCustomer ? ` · ${j.customer.name}` : ''} (
                   {REPAIR_STATUS_META[j.status].label})
                 </option>
               ))
@@ -220,7 +291,7 @@ export function CustomerRepairTrackingPage() {
 
         <button
           type="button"
-          onClick={() => void loadMyJobs()}
+          onClick={() => void loadJobs()}
           className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-semibold text-slate-700 flex items-center gap-1.5 cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5" /> รีเฟรช
@@ -235,17 +306,21 @@ export function CustomerRepairTrackingPage() {
 
       {isLoading ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-sm text-slate-400">
-          กำลังโหลดรายการงานซ่อมของคุณ...
+          กำลังโหลดรายการงานซ่อม...
         </div>
       ) : !selectedJob ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-4">
           <QrCode className="w-10 h-10 text-slate-300 mx-auto" />
           <div>
             <div className="text-base font-bold text-slate-900">
-              ยังไม่มีรายการงานซ่อมที่ผูกกับบัญชีนี้
+              {isCustomer
+                ? 'ยังไม่มีรายการงานซ่อมที่ผูกกับบัญชีนี้'
+                : 'ยังไม่มีรายการงานซ่อมในระบบ'}
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              หากมีรหัสติดตามงานซ่อมจากใบเสร็จ สามารถค้นหาด้วย Token หรือเช็กประกันด้วยเลข IMEI ได้ทันที
+              {isCustomer
+                ? 'คุณสามารถตรวจสอบประกันด้วยเลข IMEI หรือติดต่อหน้าร้านเพื่อสอบถามงานซ่อม'
+                : 'สามารถเปิดใบรับซ่อมใหม่เพื่อให้แสดงรายการติดตามที่นี่ได้'}
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-2">
@@ -255,12 +330,14 @@ export function CustomerRepairTrackingPage() {
             >
               ตรวจสอบประกันด้วย IMEI
             </Link>
-            <Link
-              to="/track"
-              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold"
-            >
-              ค้นหาด้วยรหัสติดตาม (Token)
-            </Link>
+            {!isCustomer && (
+              <Link
+                to="/repairs/new"
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold"
+              >
+                เปิดใบรับซ่อมใหม่
+              </Link>
+            )}
           </div>
         </div>
       ) : (
@@ -376,24 +453,30 @@ export function CustomerRepairTrackingPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5 pt-1">
-                    <button
-                      type="button"
-                      disabled={isDeciding}
-                      onClick={() => void handleQuoteDecision('approved')}
-                      className="py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-sm cursor-pointer"
-                    >
-                      {isDeciding ? 'กำลังบันทึก...' : 'อนุมัติให้ซ่อม'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isDeciding}
-                      onClick={() => void handleQuoteDecision('rejected')}
-                      className="py-2.5 bg-white hover:bg-red-50 disabled:opacity-50 text-red-600 border border-red-200 font-bold rounded-xl text-xs cursor-pointer"
-                    >
-                      ไม่อนุมัติ
-                    </button>
-                  </div>
+                  {canDecideQuote ? (
+                    <div className="grid grid-cols-2 gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        disabled={isDeciding}
+                        onClick={() => void handleQuoteDecision('approved')}
+                        className="py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-sm cursor-pointer"
+                      >
+                        {isDeciding ? 'กำลังบันทึก...' : 'อนุมัติให้ซ่อม'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isDeciding}
+                        onClick={() => void handleQuoteDecision('rejected')}
+                        className="py-2.5 bg-white hover:bg-red-50 disabled:opacity-50 text-red-600 border border-red-200 font-bold rounded-xl text-xs cursor-pointer"
+                      >
+                        ไม่อนุมัติ
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-amber-800">
+                      รอลูกค้าหรือพนักงานขายอนุมัติใบเสนอราคา
+                    </div>
+                  )}
                 </div>
               )}
 

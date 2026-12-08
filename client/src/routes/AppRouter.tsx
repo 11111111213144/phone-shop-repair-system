@@ -1,10 +1,9 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { Layout } from '../components/Layout';
-import { LoginPage, UnauthorizedPage, UsersPage } from '../features/auth';
+import { LoginPage, UnauthorizedPage, useAuth, UsersPage } from '../features/auth';
 import { DashboardPage, ReportsPage } from '../features/dashboard';
 import { PartsPage } from '../features/parts';
 import {
-  CustomerRepairTrackingPage,
   PublicTrackingPage,
   RepairDetailPage,
   RepairIntakePage,
@@ -19,13 +18,27 @@ import {
 import { USER_ROLES } from '../types';
 import { ProtectedRoute } from './ProtectedRoute';
 
+function TrackLayoutGate() {
+  const { user, isLoading } = useAuth();
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] text-sm text-slate-600">
+        กำลังโหลดหน้าติดตามงานซ่อม...
+      </div>
+    );
+  }
+  return user ? <Layout /> : <Outlet />;
+}
+
 export function AppRouter() {
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/track" element={<PublicTrackingPage />} />
-        <Route path="/track/:token" element={<PublicTrackingPage />} />
+        <Route element={<TrackLayoutGate />}>
+          <Route path="/track" element={<PublicTrackingPage />} />
+          <Route path="/track/:token" element={<PublicTrackingPage />} />
+        </Route>
 
         <Route element={<ProtectedRoute />}>
           <Route element={<Layout />}>
@@ -49,15 +62,9 @@ export function AppRouter() {
             </Route>
 
             <Route
-              element={
-                <ProtectedRoute allowedRoles={[USER_ROLES.CUSTOMER]} />
-              }
-            >
-              <Route
-                path="/my-repairs"
-                element={<CustomerRepairTrackingPage />}
-              />
-            </Route>
+              path="/my-repairs"
+              element={<Navigate to="/track" replace />}
+            />
 
             <Route
               element={

@@ -126,16 +126,15 @@ const navGroups: NavGroup[] = [
         ],
       },
       {
-        to: '/my-repairs',
-        label: 'ติดตามงานซ่อม (ลูกค้า)',
-        icon: QrCode,
-        allowedRoles: [USER_ROLES.CUSTOMER],
-      },
-      {
         to: '/track',
         label: 'ติดตามงานซ่อม (ลูกค้า)',
         icon: QrCode,
-        allowedRoles: [USER_ROLES.MANAGER, USER_ROLES.SALES],
+        allowedRoles: [
+          USER_ROLES.MANAGER,
+          USER_ROLES.SALES,
+          USER_ROLES.TECHNICIAN,
+          USER_ROLES.CUSTOMER,
+        ],
       },
     ],
   },

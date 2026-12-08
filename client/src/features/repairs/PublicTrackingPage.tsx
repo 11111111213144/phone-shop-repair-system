@@ -24,6 +24,8 @@ import {
   type PublicRepairTrack,
   type RepairStatus,
 } from '../../types';
+import { useAuth } from '../auth';
+import { CustomerRepairTrackingPage } from './CustomerRepairTrackingPage';
 
 const NORMAL_STEPS: Array<{ status: RepairStatus; label: string }> = [
   { status: REPAIR_STATUS.RECEIVED, label: 'รับเครื่องแล้ว' },
@@ -53,14 +55,16 @@ const SAMPLE_TOKENS = [
 
 export function PublicTrackingPage() {
   const { token } = useParams<{ token: string }>();
+  const { user } = useAuth();
   const navigate = useNavigate();
 
   const [tokenInput, setTokenInput] = useState(token ?? '');
   const [trackData, setTrackData] = useState<PublicRepairTrack | null>(null);
-  const [isLoading, setIsLoading] = useState(() => Boolean(token?.trim()));
+  const [isLoading, setIsLoading] = useState(() => !user && Boolean(token?.trim()));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (user) return;
     const cleaned = token?.trim() ?? '';
     if (!cleaned) return;
     let cancelled = false;
@@ -89,7 +93,11 @@ export function PublicTrackingPage() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, user]);
+
+  if (user) {
+    return <CustomerRepairTrackingPage initialToken={token} />;
+  }
 
   function openToken(targetToken: string) {
     const cleaned = targetToken.trim();
