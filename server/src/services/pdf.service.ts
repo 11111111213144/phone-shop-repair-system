@@ -76,10 +76,12 @@ export interface RepairReceiptPdfData {
   } | null;
 }
 
-function resolveThaiCapableFontPath(): string | null {
+export function resolveThaiCapableFontPath(): string | null {
   const candidates = [
     process.env.PDF_FONT_PATH,
     path.resolve(__dirname, '../../assets/fonts/Sarabun-Regular.ttf'),
+    path.resolve(process.cwd(), 'assets/fonts/Sarabun-Regular.ttf'),
+    path.resolve(process.cwd(), 'server/assets/fonts/Sarabun-Regular.ttf'),
     'C:/Windows/Fonts/tahoma.ttf',
     '/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf',
     '/usr/share/fonts/truetype/tlwg/Sarabun-Regular.ttf',

@@ -1,4 +1,6 @@
 import { RepairStatus, Role } from '@prisma/client';
+import fs from 'node:fs';
+import path from 'node:path';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,6 +28,7 @@ import {
 import {
   generateRepairReceiptPdf,
   generateSaleReceiptPdf,
+  resolveThaiCapableFontPath,
 } from '../src/services/pdf.service';
 import {
   buildRepairTrackingUrl,
@@ -111,6 +114,35 @@ describe('Services (PDF, QR, Email)', () => {
       expect(Buffer.isBuffer(pdf)).toBe(true);
       expect(pdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
       expect(pdf.length).toBeGreaterThan(1000);
+    });
+
+    it('bundles Sarabun-Regular.ttf and embeds Thai font instead of Helvetica fallback', async () => {
+      const bundledFont = path.resolve(
+        __dirname,
+        '../assets/fonts/Sarabun-Regular.ttf',
+      );
+      expect(fs.existsSync(bundledFont)).toBe(true);
+
+      const resolved = resolveThaiCapableFontPath();
+      expect(resolved).toBe(bundledFont);
+
+      const pdf = await generateRepairReceiptPdf({
+        jobNo: 'RP-20261208-0001',
+        trackingToken: 'tok-thai-1',
+        status: RepairStatus.repairing,
+        symptom: 'หน้าจอแตกเป็นเส้นเขียวหลังทำตก',
+        diagnosis: 'จอ OLED เสียหาย',
+        receivedAt: new Date('2026-12-08T09:00:00Z'),
+        customer: { name: 'คุณสมชาย ใจดี', phone: '0812345678' },
+        device: { imei: '359100000000001', modelName: 'iPhone 14 Pro 128GB' },
+        technician: { user: { fullName: 'ช่างวิชัย' } },
+        quotes: [],
+        partUsages: [],
+        warranty: null,
+      });
+
+      const pdfAscii = pdf.toString('latin1');
+      expect(pdfAscii).toContain('Sarabun');
     });
   });
 
