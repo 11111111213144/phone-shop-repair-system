@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Pencil, Plus, Search } from 'lucide-react';
 import {
   createUserApi,
   listUsersApi,
@@ -6,6 +7,7 @@ import {
 } from '../../api/users.api';
 import { formatDate } from '../../components/formatters';
 import { Modal } from '../../components/Modal';
+import { useToast } from '../../components/useToast';
 import {
   USER_ROLES,
   type ManagedUser,
@@ -14,7 +16,7 @@ import {
 import { useAuth } from './useAuth';
 
 const ROLE_OPTIONS: Array<{ value: UserRole; label: string }> = [
-  { value: USER_ROLES.MANAGER, label: 'ผู้จัดการ (Manager)' },
+  { value: USER_ROLES.MANAGER, label: 'ผู้จัดการร้าน (Manager)' },
   { value: USER_ROLES.SALES, label: 'พนักงานขาย (Sales)' },
   { value: USER_ROLES.TECHNICIAN, label: 'ช่างซ่อม (Technician)' },
   { value: USER_ROLES.CUSTOMER, label: 'ลูกค้า (Customer)' },
@@ -22,29 +24,30 @@ const ROLE_OPTIONS: Array<{ value: UserRole; label: string }> = [
 
 const ROLE_BADGE_MAP: Record<UserRole, { label: string; className: string }> = {
   manager: {
-    label: 'ผู้จัดการ',
-    className: 'bg-purple-50 text-purple-700 border-purple-200',
+    label: 'ผู้จัดการร้าน',
+    className: 'bg-indigo-100 text-indigo-800',
   },
   sales: {
     label: 'พนักงานขาย',
-    className: 'bg-sky-50 text-sky-700 border-sky-200',
+    className: 'bg-blue-100 text-blue-800',
   },
   technician: {
     label: 'ช่างซ่อม',
-    className: 'bg-amber-50 text-amber-800 border-amber-200',
+    className: 'bg-violet-100 text-violet-800',
   },
   customer: {
     label: 'ลูกค้า',
-    className: 'bg-slate-100 text-slate-700 border-slate-200',
+    className: 'bg-emerald-100 text-emerald-800',
   },
 };
 
 export function UsersPage() {
   const { user: currentUser } = useAuth();
+  const { addToast } = useToast();
+
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [bannerMessage, setBannerMessage] = useState<string | null>(null);
 
   // Filters
   const [roleFilter, setRoleFilter] = useState<'' | UserRole>('');
@@ -79,7 +82,6 @@ export function UsersPage() {
 
   useEffect(() => {
     let cancelled = false;
-
     listUsersApi()
       .then((res) => {
         if (cancelled) return;
@@ -95,11 +97,8 @@ export function UsersPage() {
         );
       })
       .finally(() => {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+        if (!cancelled) setIsLoading(false);
       });
-
     return () => {
       cancelled = true;
     };
@@ -153,7 +152,7 @@ export function UsersPage() {
             ? { specialty: specialty.trim() }
             : {}),
         });
-        setBannerMessage(`อัปเดตข้อมูล "${fullName.trim()}" เรียบร้อยแล้ว`);
+        addToast('อัปเดตข้อมูลผู้ใช้แล้ว', fullName.trim(), 'success');
       } else {
         await createUserApi({
           email: email.trim(),
@@ -167,7 +166,7 @@ export function UsersPage() {
             ? { phone: phone.trim() }
             : {}),
         });
-        setBannerMessage(`สร้างบัญชี "${fullName.trim()}" เรียบร้อยแล้ว`);
+        addToast('สร้างผู้ใช้งานสำเร็จ', fullName.trim(), 'success');
       }
 
       setIsModalOpen(false);
@@ -185,8 +184,10 @@ export function UsersPage() {
     setLoadError(null);
     try {
       await updateUserApi(target.id, { isActive: !target.isActive });
-      setBannerMessage(
-        `${!target.isActive ? 'เปิดใช้งาน' : 'ระงับบัญชี'} "${target.fullName}" เรียบร้อยแล้ว`,
+      addToast(
+        !target.isActive ? 'เปิดใช้งานบัญชีแล้ว' : 'ระงับบัญชีแล้ว',
+        target.fullName,
+        'info',
       );
       await refreshUsers();
     } catch (err) {
@@ -197,103 +198,96 @@ export function UsersPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            จัดการผู้ใช้งานและสิทธิ์
+          <h1 className="text-xl font-bold text-slate-900">
+            จัดการผู้ใช้งานและสิทธิ์ (Users &amp; Roles)
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            สร้างบัญชีพนักงานขาย ช่างซ่อม กำหนดความถนัด และเปิด/ระงับสิทธิ์การใช้งาน (เฉพาะ Manager)
+          <p className="text-xs text-slate-500 mt-0.5">
+            กำหนดบทบาทพนักงาน ความถนัดช่าง และเปิด/ระงับสิทธิ์เข้าใช้งาน
           </p>
         </div>
 
         <button
           type="button"
           onClick={openCreateModal}
-          className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 self-start sm:self-auto cursor-pointer"
+          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 self-start cursor-pointer"
         >
-          + เพิ่มผู้ใช้งาน
+          <Plus className="w-4 h-4" /> เพิ่มผู้ใช้งาน
         </button>
       </div>
 
-      {bannerMessage && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 flex items-center justify-between gap-2">
-          <span>{bannerMessage}</span>
-          <button
-            type="button"
-            onClick={() => setBannerMessage(null)}
-            className="text-xs font-semibold text-emerald-700 hover:underline cursor-pointer"
-          >
-            ปิด
-          </button>
-        </div>
-      )}
-
       {loadError && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
           {loadError}
         </div>
       )}
 
-      <section className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-1.5">
+      {/* Filter & Search Bar */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setRoleFilter('')}
+            className={`rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+              roleFilter === ''
+                ? 'bg-slate-900 text-white'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            ทั้งหมด ({users.length})
+          </button>
+          {ROLE_OPTIONS.map((opt) => (
             <button
+              key={opt.value}
               type="button"
-              onClick={() => setRoleFilter('')}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium cursor-pointer ${
-                roleFilter === ''
+              onClick={() => setRoleFilter(opt.value)}
+              className={`rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                roleFilter === opt.value
                   ? 'bg-slate-900 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              ทั้งหมด ({users.length})
+              {ROLE_BADGE_MAP[opt.value].label}
             </button>
-            {ROLE_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setRoleFilter(opt.value)}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium cursor-pointer ${
-                  roleFilter === opt.value
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                {ROLE_BADGE_MAP[opt.value].label}
-              </button>
-            ))}
-          </div>
+          ))}
+        </div>
 
+        <div className="relative md:w-72">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="ค้นหาชื่อหรืออีเมล..."
-            className="w-full md:w-72 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+            className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-blue-500"
           />
         </div>
+      </div>
 
+      {/* Users Table */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
         {isLoading ? (
-          <div className="py-10 text-center text-sm text-slate-500">
+          <div className="p-10 text-center text-sm text-slate-400">
             กำลังโหลดรายชื่อผู้ใช้งาน...
           </div>
         ) : filteredUsers.length === 0 ? (
-          <div className="py-10 text-center text-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
-            ไม่พบผู้ใช้งานที่ตรงกับเงื่อนไข
+          <div className="p-10 text-center text-sm text-slate-400">
+            ไม่พบผู้ใช้งานตามเงื่อนไข
           </div>
         ) : (
-          <div className="overflow-x-auto -mx-5 px-5">
-            <table className="w-full text-left text-sm border-collapse min-w-[740px]">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs font-semibold uppercase text-slate-500">
-                  <th className="py-2.5 pr-3">ชื่อ / อีเมล</th>
-                  <th className="py-2.5 pr-3">บทบาท</th>
-                  <th className="py-2.5 pr-3">ข้อมูลเพิ่มเติม</th>
-                  <th className="py-2.5 pr-3">สถานะ</th>
-                  <th className="py-2.5 pr-3">สร้างเมื่อ</th>
-                  <th className="py-2.5 text-right">จัดการ</th>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs min-w-[700px]">
+              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th className="p-3.5 font-semibold">ชื่อ-นามสกุล / อีเมล</th>
+                  <th className="p-3.5 font-semibold">บทบาท (Role)</th>
+                  <th className="p-3.5 font-semibold">ข้อมูลเพิ่มเติม</th>
+                  <th className="p-3.5 font-semibold">วันที่สร้าง</th>
+                  <th className="p-3.5 font-semibold">สถานะ</th>
+                  <th className="p-3.5 font-semibold text-right">จัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -301,66 +295,61 @@ export function UsersPage() {
                   const badge = ROLE_BADGE_MAP[u.role];
                   const isSelf = currentUser?.id === u.id;
                   return (
-                    <tr key={u.id} className="hover:bg-slate-50/80">
-                      <td className="py-3 pr-3">
-                        <div className="font-medium text-slate-900">
-                          {u.fullName}{' '}
+                    <tr key={u.id} className="hover:bg-slate-50/70">
+                      <td className="p-3.5">
+                        <div className="font-bold text-slate-900">
+                          {u.fullName}
                           {isSelf && (
-                            <span className="text-xs text-sky-600">(คุณ)</span>
+                            <span className="ml-1.5 text-[10px] font-semibold text-blue-600">
+                              (คุณ)
+                            </span>
                           )}
                         </div>
-                        <div className="text-xs text-slate-500">{u.email}</div>
+                        <div className="text-slate-400">{u.email}</div>
                       </td>
-                      <td className="py-3 pr-3">
+                      <td className="p-3.5">
                         <span
-                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.className}`}
+                          className={`px-2.5 py-1 rounded-full font-semibold ${badge.className}`}
                         >
                           {badge.label}
                         </span>
                       </td>
-                      <td className="py-3 pr-3 text-xs text-slate-600">
+                      <td className="p-3.5 text-slate-600">
                         {u.technician?.specialty
                           ? `ความถนัด: ${u.technician.specialty}`
                           : u.customer?.phone
                             ? `โทร: ${u.customer.phone}`
                             : '-'}
                       </td>
-                      <td className="py-3 pr-3">
-                        <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                            u.isActive
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-rose-50 text-rose-700'
-                          }`}
-                        >
-                          {u.isActive ? 'เปิดใช้งาน' : 'ระงับบัญชี'}
-                        </span>
-                      </td>
-                      <td className="py-3 pr-3 text-xs text-slate-500">
+                      <td className="p-3.5 text-slate-500">
                         {formatDate(u.createdAt)}
                       </td>
-                      <td className="py-3 text-right">
-                        <div className="inline-flex gap-1.5">
+                      <td className="p-3.5">
+                        <span
+                          className={`font-bold ${
+                            u.isActive ? 'text-emerald-600' : 'text-red-500'
+                          }`}
+                        >
+                          {u.isActive ? 'ใช้งานอยู่' : 'ระงับสิทธิ์'}
+                        </span>
+                      </td>
+                      <td className="p-3.5 text-right space-x-1.5 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(u)}
+                          className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg font-semibold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" /> แก้ไข
+                        </button>
+                        {!isSelf && (
                           <button
                             type="button"
-                            onClick={() => openEditModal(u)}
-                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
-                          >
-                            แก้ไข
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isSelf}
                             onClick={() => void handleToggleActive(u)}
-                            className={`rounded-lg border px-2.5 py-1 text-xs font-medium cursor-pointer disabled:opacity-40 ${
-                              u.isActive
-                                ? 'border-rose-200 text-rose-700 hover:bg-rose-50'
-                                : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
-                            }`}
+                            className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg font-semibold text-slate-700 cursor-pointer"
                           >
-                            {u.isActive ? 'ระงับ' : 'เปิดใช้'}
+                            {u.isActive ? 'ระงับ' : 'เปิดใช้งาน'}
                           </button>
-                        </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -369,7 +358,7 @@ export function UsersPage() {
             </table>
           </div>
         )}
-      </section>
+      </div>
 
       {/* Create / Edit User Modal */}
       <Modal
@@ -377,128 +366,101 @@ export function UsersPage() {
         title={editingUser ? 'แก้ไขข้อมูลผู้ใช้งาน' : 'เพิ่มผู้ใช้งานใหม่'}
         onClose={() => setIsModalOpen(false)}
       >
-        {modalError && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-            {modalError}
-          </div>
-        )}
         <form onSubmit={handleSaveUser} className="space-y-4">
-          <div>
-            <label
-              htmlFor="user-email"
-              className="block text-sm font-medium text-slate-700 mb-1"
-            >
-              อีเมล *
-            </label>
-            <input
-              id="user-email"
-              type="email"
-              required
-              disabled={Boolean(editingUser)}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="staff@phoneshop.local"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-500 focus:border-sky-500 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="user-fullname"
-              className="block text-sm font-medium text-slate-700 mb-1"
-            >
-              ชื่อ-นามสกุล *
-            </label>
-            <input
-              id="user-fullname"
-              type="text"
-              required
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="สมชาย พนักงานดี"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="user-role"
-                className="block text-sm font-medium text-slate-700 mb-1"
-              >
-                บทบาท (Role) *
-              </label>
-              <select
-                id="user-role"
-                value={role}
-                disabled={editingUser?.id === currentUser?.id}
-                onChange={(e) => setRole(e.target.value as UserRole)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-100 focus:border-sky-500 focus:outline-none"
-              >
-                {ROLE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+          {modalError && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+              {modalError}
             </div>
+          )}
 
+          {!editingUser && (
             <div>
-              <label
-                htmlFor="user-password"
-                className="block text-sm font-medium text-slate-700 mb-1"
-              >
-                {editingUser ? 'รหัสผ่านใหม่ (เว้นว่างถ้าไม่เปลี่ยน)' : 'รหัสผ่าน *'}
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                อีเมล
               </label>
               <input
-                id="user-password"
-                type="password"
-                required={!editingUser}
-                minLength={editingUser && !password ? undefined : 6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="อย่างน้อย 6 ตัวอักษร"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+                required
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="staff@phoneshop.local"
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
               />
             </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              ชื่อ-นามสกุล
+            </label>
+            <input
+              required
+              type="text"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              {editingUser
+                ? 'รหัสผ่านใหม่ (เว้นว่างหากไม่เปลี่ยน)'
+                : 'รหัสผ่าน (อย่างน้อย 8 ตัวอักษร)'}
+            </label>
+            <input
+              required={!editingUser}
+              minLength={8}
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              บทบาท (Role)
+            </label>
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value as UserRole)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
+            >
+              {ROLE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           {role === USER_ROLES.TECHNICIAN && (
             <div>
-              <label
-                htmlFor="user-specialty"
-                className="block text-sm font-medium text-slate-700 mb-1"
-              >
-                ความถนัดของช่างซ่อม (ไม่บังคับ)
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                ความถนัด (Specialty)
               </label>
               <input
-                id="user-specialty"
                 type="text"
                 value={specialty}
                 onChange={(e) => setSpecialty(e.target.value)}
-                placeholder="เช่น ซ่อมเมนบอร์ด iPhone, เปลี่ยนจอ OLED"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+                placeholder="เช่น จอและเมนบอร์ด"
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
               />
             </div>
           )}
 
           {!editingUser && role === USER_ROLES.CUSTOMER && (
             <div>
-              <label
-                htmlFor="user-phone"
-                className="block text-sm font-medium text-slate-700 mb-1"
-              >
-                เบอร์โทรศัพท์ลูกค้า (ไม่บังคับ)
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                เบอร์โทรศัพท์
               </label>
               <input
-                id="user-phone"
-                type="tel"
-                minLength={phone ? 9 : undefined}
-                maxLength={15}
+                type="text"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="0891234567"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+                placeholder="0812345678"
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm tabular-nums"
               />
             </div>
           )}
@@ -507,16 +469,16 @@ export function UsersPage() {
             <button
               type="button"
               onClick={() => setIsModalOpen(false)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="px-4 py-2 bg-slate-100 rounded-xl text-xs font-bold text-slate-700 cursor-pointer"
             >
               ยกเลิก
             </button>
             <button
               type="submit"
               disabled={isSaving}
-              className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold cursor-pointer"
             >
-              {isSaving ? 'กำลังบันทึก...' : 'บันทึกข้อมูล'}
+              {isSaving ? 'กำลังบันทึก...' : 'บันทึกผู้ใช้งาน'}
             </button>
           </div>
         </form>

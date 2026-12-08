@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
+  CheckCircle2,
+  Pencil,
+  Plus,
+  Search,
+  ShieldCheck,
+  Smartphone,
+  X,
+} from 'lucide-react';
+import {
+  checkWarrantyApi,
   createDeviceApi,
   createProductApi,
   listDevicesApi,
@@ -10,28 +20,23 @@ import {
 import { formatCurrency, formatDate } from '../../components/formatters';
 import { Modal } from '../../components/Modal';
 import { DeviceStatusBadge } from '../../components/StatusBadge';
+import { useToast } from '../../components/useToast';
 import {
   DEVICE_STATUS,
   type Device,
   type DeviceStatus,
   type Product,
+  type WarrantyCheckResponse,
 } from '../../types';
 
 type ActiveTab = 'devices' | 'products';
 
-const STATUS_FILTER_OPTIONS: Array<{
-  value: '' | DeviceStatus;
-  label: string;
-}> = [
-  { value: '', label: 'ทั้งหมด' },
-  { value: DEVICE_STATUS.IN_STOCK, label: 'พร้อมขาย' },
-  { value: DEVICE_STATUS.SOLD, label: 'ขายแล้ว' },
-  { value: DEVICE_STATUS.EXTERNAL, label: 'เครื่องนอกร้าน' },
-];
-
 export function DevicesStockPage() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('devices');
+  const { addToast } = useToast();
+  const [searchParams] = useSearchParams();
+  const initialImeiParam = searchParams.get('imei') ?? '';
 
+  const [activeTab, setActiveTab] = useState<ActiveTab>('devices');
   const [devices, setDevices] = useState<Device[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -39,8 +44,14 @@ export function DevicesStockPage() {
 
   // Filters
   const [statusFilter, setStatusFilter] = useState<'' | DeviceStatus>('');
-  const [imeiSearch, setImeiSearch] = useState('');
+  const [imeiSearch, setImeiSearch] = useState(initialImeiParam);
   const [productSearch, setProductSearch] = useState('');
+
+  // Slide-over IMEI Lifecycle Drawer
+  const [drawerDevice, setDrawerDevice] = useState<Device | null>(null);
+  const [drawerWarranty, setDrawerWarranty] =
+    useState<WarrantyCheckResponse | null>(null);
+  const [isLoadingDrawer, setIsLoadingDrawer] = useState(false);
 
   // Add Device modal
   const [isDeviceModalOpen, setIsDeviceModalOpen] = useState(false);
@@ -50,7 +61,7 @@ export function DevicesStockPage() {
   const [deviceError, setDeviceError] = useState<string | null>(null);
   const [isSavingDevice, setIsSavingDevice] = useState(false);
 
-  // Product modal (Create / Edit)
+  // Product modal
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [productSku, setProductSku] = useState('');
@@ -82,7 +93,6 @@ export function DevicesStockPage() {
 
   useEffect(() => {
     let cancelled = false;
-
     Promise.all([listDevicesApi(), listProductsApi()])
       .then(([devicesRes, productsRes]) => {
         if (cancelled) return;
@@ -97,24 +107,38 @@ export function DevicesStockPage() {
         );
       })
       .finally(() => {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+        if (!cancelled) setIsLoading(false);
       });
-
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const stats = useMemo(() => {
-    return {
+  function openLifecycleDrawer(device: Device) {
+    setDrawerDevice(device);
+    setDrawerWarranty(null);
+    setIsLoadingDrawer(true);
+    checkWarrantyApi(device.imei)
+      .then((res) => {
+        setDrawerWarranty(res.data ?? null);
+      })
+      .catch(() => {
+        setDrawerWarranty(null);
+      })
+      .finally(() => {
+        setIsLoadingDrawer(false);
+      });
+  }
+
+  const stats = useMemo(
+    () => ({
       total: devices.length,
       inStock: devices.filter((d) => d.status === DEVICE_STATUS.IN_STOCK).length,
       sold: devices.filter((d) => d.status === DEVICE_STATUS.SOLD).length,
       external: devices.filter((d) => d.status === DEVICE_STATUS.EXTERNAL).length,
-    };
-  }, [devices]);
+    }),
+    [devices],
+  );
 
   const filteredDevices = useMemo(() => {
     const keyword = imeiSearch.trim().toLowerCase();
@@ -178,6 +202,7 @@ export function DevicesStockPage() {
         ...(parsedCost !== undefined ? { cost: parsedCost } : {}),
       });
       setIsDeviceModalOpen(false);
+      addToast('รับเครื่องเข้าสต็อกแล้ว', `เพิ่ม IMEI ${cleanedImei} เข้าคลังพร้อมขาย`, 'success');
       await loadData();
     } catch (err) {
       setDeviceError(
@@ -221,10 +246,7 @@ export function DevicesStockPage() {
       setProductError('ราคาขายต้องมากกว่า 0');
       return;
     }
-    if (
-      !Number.isInteger(warrantyMonths) ||
-      warrantyMonths < 0
-    ) {
+    if (!Number.isInteger(warrantyMonths) || warrantyMonths < 0) {
       setProductError('ระยะประกันต้องเป็นจำนวนเต็มที่ไม่ติดลบ');
       return;
     }
@@ -238,6 +260,7 @@ export function DevicesStockPage() {
           price,
           warrantyMonths,
         });
+        addToast('อัปเดตรุ่นสินค้าสำเร็จ', `${productBrand} ${productModel}`, 'success');
       } else {
         await createProductApi({
           sku: productSku.trim(),
@@ -246,6 +269,7 @@ export function DevicesStockPage() {
           price,
           warrantyMonths,
         });
+        addToast('เพิ่มรุ่นสินค้าใหม่สำเร็จ', `${productBrand} ${productModel}`, 'success');
       }
       setIsProductModalOpen(false);
       await loadData();
@@ -259,484 +283,582 @@ export function DevicesStockPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            สต็อกเครื่องตาม IMEI และรุ่นสินค้า
+          <h1 className="text-xl font-bold text-slate-900">
+            สต็อกเครื่องตาม IMEI &amp; แคตตาล็อกรุ่นสินค้า
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            จัดการรุ่นสินค้า (SKU) และรับเครื่องมือถือเข้าสต็อกด้วยเลข IMEI 15 หลัก
+          <p className="text-xs text-slate-500 mt-0.5">
+            คลิกที่แถวเครื่อง IMEI เพื่อดูประวัติและสถานะประกัน (IMEI Lifecycle)
           </p>
         </div>
-
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={openCreateProductModal}
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-          >
-            + เพิ่มรุ่นสินค้า
-          </button>
-          <button
-            type="button"
-            onClick={openCreateDeviceModal}
-            className="rounded-lg bg-sky-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-sky-700 transition-colors cursor-pointer"
-          >
-            + รับเครื่องเข้าสต็อก (IMEI)
-          </button>
-        </div>
-      </div>
-
-      {/* Summary Stat Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <p className="text-xs font-medium text-slate-500">เครื่องทั้งหมด</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1">{stats.total}</p>
-        </div>
-        <div className="bg-white rounded-xl border border-emerald-200 p-4">
-          <p className="text-xs font-medium text-emerald-700">พร้อมขาย</p>
-          <p className="text-2xl font-bold text-emerald-700 mt-1">
-            {stats.inStock}
-          </p>
-        </div>
-        <div className="bg-white rounded-xl border border-sky-200 p-4">
-          <p className="text-xs font-medium text-sky-700">ขายแล้ว</p>
-          <p className="text-2xl font-bold text-sky-700 mt-1">{stats.sold}</p>
-        </div>
-        <div className="bg-white rounded-xl border border-amber-200 p-4">
-          <p className="text-xs font-medium text-amber-700">เครื่องนอกร้าน</p>
-          <p className="text-2xl font-bold text-amber-700 mt-1">
-            {stats.external}
-          </p>
-        </div>
-      </div>
-
-      {loadError && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-center justify-between gap-3">
-          <span>{loadError}</span>
-          <button
-            type="button"
-            onClick={() => void loadData()}
-            className="rounded-lg bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700 cursor-pointer"
-          >
-            ลองใหม่
-          </button>
-        </div>
-      )}
-
-      {/* Tabs */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs">
-        <div className="flex border-b border-slate-200 px-4 pt-2 gap-4">
-          <button
-            type="button"
-            onClick={() => setActiveTab('devices')}
-            className={`pb-3 px-1 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
-              activeTab === 'devices'
-                ? 'border-sky-600 text-sky-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            สต็อกเครื่องตาม IMEI ({devices.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('products')}
-            className={`pb-3 px-1 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
-              activeTab === 'products'
-                ? 'border-sky-600 text-sky-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            รุ่นสินค้า ({products.length})
-          </button>
-        </div>
-
-        <div className="p-5">
+          <div className="flex bg-white p-1 rounded-xl border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setActiveTab('devices')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                activeTab === 'devices'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600'
+              }`}
+            >
+              สต็อก IMEI ({devices.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('products')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                activeTab === 'products'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600'
+              }`}
+            >
+              รุ่นสินค้า SKU ({products.length})
+            </button>
+          </div>
           {activeTab === 'devices' ? (
-            <div className="space-y-4">
-              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <div className="flex flex-wrap gap-1.5">
-                  {STATUS_FILTER_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value || 'all'}
-                      type="button"
-                      onClick={() => setStatusFilter(opt.value)}
-                      className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                        statusFilter === opt.value
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-
-                <input
-                  type="text"
-                  value={imeiSearch}
-                  onChange={(e) => setImeiSearch(e.target.value)}
-                  placeholder="ค้นหาเลข IMEI หรือชื่อรุ่น..."
-                  className="w-full md:w-72 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
-                />
-              </div>
-
-              {isLoading ? (
-                <div className="py-10 text-center text-sm text-slate-500">
-                  กำลังโหลดสต็อกเครื่อง...
-                </div>
-              ) : filteredDevices.length === 0 ? (
-                <div className="py-10 text-center text-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
-                  ไม่พบเครื่องที่ตรงกับเงื่อนไข
-                </div>
-              ) : (
-                <div className="overflow-x-auto -mx-5 px-5">
-                  <table className="w-full text-left text-sm border-collapse min-w-[700px]">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-xs font-semibold uppercase text-slate-500">
-                        <th className="py-2.5 pr-3">IMEI</th>
-                        <th className="py-2.5 pr-3">รุ่นเครื่อง</th>
-                        <th className="py-2.5 pr-3">สถานะ</th>
-                        <th className="py-2.5 pr-3 text-right">ทุน / ราคาขาย</th>
-                        <th className="py-2.5 pr-3">เจ้าของปัจจุบัน</th>
-                        <th className="py-2.5 pr-3">วันที่รับเข้า</th>
-                        <th className="py-2.5 text-right">ประกัน</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredDevices.map((device) => (
-                        <tr key={device.id} className="hover:bg-slate-50/80">
-                          <td className="py-3 pr-3 font-mono text-xs font-semibold text-slate-900">
-                            {device.imei}
-                          </td>
-                          <td className="py-3 pr-3">
-                            <div className="font-medium text-slate-900">
-                              {device.product
-                                ? `${device.product.brand} ${device.product.model}`
-                                : device.modelName || '-'}
-                            </div>
-                            {device.product && (
-                              <div className="text-xs text-slate-500">
-                                SKU: {device.product.sku}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-3 pr-3">
-                            <DeviceStatusBadge status={device.status} />
-                          </td>
-                          <td className="py-3 pr-3 text-right">
-                            <div className="text-slate-900 font-medium">
-                              {device.product
-                                ? formatCurrency(device.product.price)
-                                : '-'}
-                            </div>
-                            {device.cost !== null && (
-                              <div className="text-xs text-slate-500">
-                                ทุน {formatCurrency(device.cost)}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-3 pr-3">
-                            {device.customer ? (
-                              <div>
-                                <div className="text-slate-900">
-                                  {device.customer.name}
-                                </div>
-                                <div className="text-xs text-slate-500">
-                                  {device.customer.phone}
-                                </div>
-                              </div>
-                            ) : (
-                              <span className="text-slate-400">-</span>
-                            )}
-                          </td>
-                          <td className="py-3 pr-3 text-xs text-slate-500">
-                            {formatDate(device.createdAt)}
-                          </td>
-                          <td className="py-3 text-right">
-                            <Link
-                              to={`/sales/warranties?imei=${encodeURIComponent(device.imei)}`}
-                              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50"
-                            >
-                              เช็กประกัน
-                            </Link>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={openCreateDeviceModal}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> รับเครื่องเข้าสต็อก
+            </button>
           ) : (
-            <div className="space-y-4">
-              <div className="flex justify-end">
-                <input
-                  type="text"
-                  value={productSearch}
-                  onChange={(e) => setProductSearch(e.target.value)}
-                  placeholder="ค้นหา SKU, ยี่ห้อ หรือรุ่น..."
-                  className="w-full sm:w-72 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
-                />
-              </div>
-
-              {isLoading ? (
-                <div className="py-10 text-center text-sm text-slate-500">
-                  กำลังโหลดรายการรุ่นสินค้า...
-                </div>
-              ) : filteredProducts.length === 0 ? (
-                <div className="py-10 text-center text-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
-                  ยังไม่มีรุ่นสินค้าที่ตรงกับการค้นหา
-                </div>
-              ) : (
-                <div className="overflow-x-auto -mx-5 px-5">
-                  <table className="w-full text-left text-sm border-collapse min-w-[640px]">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-xs font-semibold uppercase text-slate-500">
-                        <th className="py-2.5 pr-3">SKU</th>
-                        <th className="py-2.5 pr-3">ยี่ห้อ / รุ่น</th>
-                        <th className="py-2.5 pr-3 text-right">ราคาขาย</th>
-                        <th className="py-2.5 pr-3 text-center">ประกัน (เดือน)</th>
-                        <th className="py-2.5 pr-3 text-center">พร้อมขาย</th>
-                        <th className="py-2.5 text-right">จัดการ</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredProducts.map((product) => (
-                        <tr key={product.id} className="hover:bg-slate-50/80">
-                          <td className="py-3 pr-3 font-mono text-xs font-semibold text-slate-900">
-                            {product.sku}
-                          </td>
-                          <td className="py-3 pr-3 font-medium text-slate-900">
-                            {product.brand} {product.model}
-                          </td>
-                          <td className="py-3 pr-3 text-right font-semibold text-slate-900">
-                            {formatCurrency(product.price)}
-                          </td>
-                          <td className="py-3 pr-3 text-center text-slate-700">
-                            {product.warrantyMonths}
-                          </td>
-                          <td className="py-3 pr-3 text-center">
-                            <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                              {product._count?.devices ?? 0} เครื่อง
-                            </span>
-                          </td>
-                          <td className="py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => openEditProductModal(product)}
-                              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
-                            >
-                              แก้ไข
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={openCreateProductModal}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> เพิ่มรุ่นสินค้า
+            </button>
           )}
         </div>
       </div>
 
+      {loadError && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700">
+          {loadError}
+        </div>
+      )}
+
+      {activeTab === 'devices' ? (
+        <>
+          {/* Clickable Summary Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {[
+              {
+                key: DEVICE_STATUS.IN_STOCK,
+                label: 'พร้อมขาย (In Stock)',
+                count: stats.inStock,
+                color: 'text-emerald-600',
+              },
+              {
+                key: DEVICE_STATUS.SOLD,
+                label: 'ขายแล้ว (Sold)',
+                count: stats.sold,
+                color: 'text-blue-600',
+              },
+              {
+                key: DEVICE_STATUS.EXTERNAL,
+                label: 'เครื่องนอกร้าน (External)',
+                count: stats.external,
+                color: 'text-amber-600',
+              },
+            ].map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() =>
+                  setStatusFilter(statusFilter === item.key ? '' : item.key)
+                }
+                className={`bg-white p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                  statusFilter === item.key
+                    ? 'border-blue-500 ring-2 ring-blue-100'
+                    : 'border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                <div className="text-xs text-slate-500 font-medium">
+                  {item.label}
+                </div>
+                <div
+                  className={`text-2xl font-bold mt-1 tabular-nums ${item.color}`}
+                >
+                  {item.count}
+                </div>
+              </button>
+            ))}
+          </div>
+
+          {/* Search & IMEI Table */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="p-4 border-b border-slate-100 flex flex-wrap gap-3 items-center justify-between">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={imeiSearch}
+                  onChange={(e) => setImeiSearch(e.target.value)}
+                  placeholder="ค้นหาเลข IMEI 15 หลัก, รุ่นสินค้า หรือรหัส SKU..."
+                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-blue-500"
+                />
+              </div>
+              {statusFilter && (
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('')}
+                  className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+                >
+                  แสดงทุกสถานะ ({stats.total})
+                </button>
+              )}
+            </div>
+
+            {isLoading ? (
+              <div className="p-10 text-center text-sm text-slate-400">
+                กำลังโหลดสต็อก IMEI...
+              </div>
+            ) : filteredDevices.length === 0 ? (
+              <div className="p-10 text-center text-sm text-slate-400">
+                ไม่พบเครื่องตามเงื่อนไขที่ค้นหา
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs min-w-[700px]">
+                  <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                    <tr>
+                      <th className="p-3.5 font-semibold">เลข IMEI</th>
+                      <th className="p-3.5 font-semibold">รุ่น / ยี่ห้อ</th>
+                      <th className="p-3.5 font-semibold">ราคาขาย</th>
+                      <th className="p-3.5 font-semibold">สถานะ</th>
+                      <th className="p-3.5 font-semibold">เจ้าของ / วันที่เข้า</th>
+                      <th className="p-3.5 font-semibold text-right">
+                        ประวัติ
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredDevices.map((d) => (
+                      <tr
+                        key={d.id}
+                        onClick={() => openLifecycleDrawer(d)}
+                        className="hover:bg-blue-50/40 cursor-pointer transition-colors"
+                      >
+                        <td className="p-3.5 font-bold text-slate-900 tabular-nums">
+                          {d.imei}
+                        </td>
+                        <td className="p-3.5">
+                          <div className="font-semibold text-slate-800">
+                            {d.product
+                              ? `${d.product.brand} ${d.product.model}`
+                              : d.modelName || 'ไม่ระบุรุ่น'}
+                          </div>
+                          {d.product?.sku && (
+                            <div className="text-slate-400 tabular-nums">
+                              SKU: {d.product.sku}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-3.5 font-bold text-slate-800 tabular-nums">
+                          {d.product ? formatCurrency(d.product.price) : '-'}
+                        </td>
+                        <td className="p-3.5">
+                          <DeviceStatusBadge status={d.status} />
+                        </td>
+                        <td className="p-3.5 text-slate-500">
+                          {d.customer ? (
+                            <span className="font-medium text-slate-700">
+                              {d.customer.name} ({d.customer.phone})
+                            </span>
+                          ) : (
+                            <span>เข้าคลัง: {formatDate(d.createdAt)}</span>
+                          )}
+                        </td>
+                        <td className="p-3.5 text-right text-blue-600 font-semibold">
+                          ดู Lifecycle →
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        /* Products Catalog Tab */
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-4 border-b border-slate-100">
+            <div className="relative max-w-md">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={productSearch}
+                onChange={(e) => setProductSearch(e.target.value)}
+                placeholder="ค้นหา SKU, ยี่ห้อ หรือชื่อรุ่น..."
+                className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-blue-500"
+              />
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs min-w-[640px]">
+              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th className="p-3.5 font-semibold">รหัส SKU</th>
+                  <th className="p-3.5 font-semibold">ยี่ห้อ / รุ่น</th>
+                  <th className="p-3.5 font-semibold text-right">ราคาขาย</th>
+                  <th className="p-3.5 font-semibold text-center">
+                    ประกัน (เดือน)
+                  </th>
+                  <th className="p-3.5 font-semibold text-center">
+                    จำนวนเครื่อง
+                  </th>
+                  <th className="p-3.5 font-semibold text-right">แก้ไข</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredProducts.map((p) => (
+                  <tr key={p.id} className="hover:bg-slate-50/70">
+                    <td className="p-3.5 font-bold text-slate-700 tabular-nums">
+                      {p.sku}
+                    </td>
+                    <td className="p-3.5 font-semibold text-slate-900">
+                      {p.brand} {p.model}
+                    </td>
+                    <td className="p-3.5 text-right font-bold text-slate-900 tabular-nums">
+                      {formatCurrency(p.price)}
+                    </td>
+                    <td className="p-3.5 text-center tabular-nums">
+                      {p.warrantyMonths} เดือน
+                    </td>
+                    <td className="p-3.5 text-center tabular-nums">
+                      {p._count?.devices ?? 0}
+                    </td>
+                    <td className="p-3.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openEditProductModal(p)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold cursor-pointer"
+                      >
+                        <Pencil className="w-3 h-3" /> แก้ไข
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* IMEI Lifecycle Slide-over Drawer */}
+      {drawerDevice && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 flex justify-end backdrop-blur-xs"
+          onClick={() => setDrawerDevice(null)}
+        >
+          <div
+            className="bg-white w-full max-w-md h-full p-6 overflow-y-auto shadow-2xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <div className="text-[11px] text-blue-600 font-bold uppercase tracking-wider">
+                  IMEI Lifecycle &amp; Warranty
+                </div>
+                <h3 className="text-lg font-bold text-slate-900 tabular-nums">
+                  {drawerDevice.imei}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerDevice(null)}
+                className="p-2 hover:bg-slate-100 rounded-xl cursor-pointer"
+                aria-label="ปิดลิ้นชัก"
+              >
+                <X className="w-5 h-5 text-slate-500" />
+              </button>
+            </div>
+
+            <div className="bg-slate-50 p-4 rounded-2xl text-xs space-y-2 border border-slate-200">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-900 text-sm">
+                  {drawerDevice.product
+                    ? `${drawerDevice.product.brand} ${drawerDevice.product.model}`
+                    : drawerDevice.modelName || 'เครื่องนอกร้าน'}
+                </span>
+                <DeviceStatusBadge status={drawerDevice.status} />
+              </div>
+              {drawerDevice.product && (
+                <div className="text-slate-600">
+                  ราคาขาย:{' '}
+                  <span className="font-bold tabular-nums">
+                    {formatCurrency(drawerDevice.product.price)}
+                  </span>
+                </div>
+              )}
+              {drawerDevice.cost && (
+                <div className="text-slate-600">
+                  ราคาทุน:{' '}
+                  <span className="font-semibold tabular-nums">
+                    {formatCurrency(drawerDevice.cost)}
+                  </span>
+                </div>
+              )}
+              {drawerDevice.customer && (
+                <div className="text-slate-700 font-medium">
+                  เจ้าของ: {drawerDevice.customer.name} (
+                  {drawerDevice.customer.phone})
+                </div>
+              )}
+              <div className="text-slate-400">
+                บันทึกเข้าคลังเมื่อ {formatDate(drawerDevice.createdAt)}
+              </div>
+            </div>
+
+            {/* Warranty & History Timeline */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-blue-600" />{' '}
+                  ประวัติการประกันและงานซ่อม
+                </h4>
+                <Link
+                  to={`/sales/warranties?imei=${encodeURIComponent(drawerDevice.imei)}`}
+                  className="text-xs font-semibold text-blue-600 hover:underline"
+                >
+                  เปิดหน้าเช็กประกัน →
+                </Link>
+              </div>
+
+              {isLoadingDrawer ? (
+                <div className="py-6 text-center text-xs text-slate-400">
+                  กำลังโหลดข้อมูลประกันและประวัติ...
+                </div>
+              ) : (
+                <div className="space-y-4 pl-2">
+                  <div className="relative pl-6 border-l-2 border-blue-200 pb-2">
+                    <span className="w-3 h-3 rounded-full bg-blue-600 absolute -left-[7px] top-1" />
+                    <div className="text-[11px] text-slate-400">
+                      {formatDate(drawerDevice.createdAt)}
+                    </div>
+                    <div className="text-xs font-bold text-slate-900">
+                      ลงทะเบียนเครื่องเข้าระบบ
+                    </div>
+                    <div className="text-xs text-slate-600 mt-0.5">
+                      สถานะเริ่มต้น:{' '}
+                      {drawerDevice.status === 'external'
+                        ? 'เครื่องซ่อมจากลูกค้า'
+                        : 'รับเครื่องเข้าสต็อกร้าน'}
+                    </div>
+                  </div>
+
+                  {(drawerWarranty?.warranties ?? []).map((w) => (
+                    <div
+                      key={w.id}
+                      className="relative pl-6 border-l-2 border-emerald-200 pb-2"
+                    >
+                      <span
+                        className={`w-3 h-3 rounded-full absolute -left-[7px] top-1 ${
+                          w.isActive ? 'bg-emerald-500' : 'bg-slate-400'
+                        }`}
+                      />
+                      <div className="text-[11px] text-slate-400">
+                        {formatDate(w.startDate)} – {formatDate(w.endDate)}
+                      </div>
+                      <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <CheckCircle2
+                          className={`w-3.5 h-3.5 ${
+                            w.isActive ? 'text-emerald-600' : 'text-slate-400'
+                          }`}
+                        />
+                        {w.type === 'sale'
+                          ? `ประกันการขาย (${w.sale?.saleNo ?? '-'})`
+                          : `ประกันงานซ่อม (${w.repairJob?.jobNo ?? '-'})`}
+                      </div>
+                      <div
+                        className={`text-xs mt-0.5 font-medium ${
+                          w.isActive ? 'text-emerald-700' : 'text-red-500'
+                        }`}
+                      >
+                        {w.isActive
+                          ? `อยู่ในประกัน (เหลือ ${w.daysRemaining} วัน)`
+                          : 'หมดประกันแล้ว'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Add Device Modal */}
       <Modal
         open={isDeviceModalOpen}
-        title="รับเครื่องเข้าสต็อก (IMEI)"
+        title="รับเครื่องเข้าสต็อกตาม IMEI"
         onClose={() => setIsDeviceModalOpen(false)}
       >
-        {deviceError && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-            {deviceError}
-          </div>
-        )}
         <form onSubmit={handleCreateDevice} className="space-y-4">
+          {deviceError && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+              {deviceError}
+            </div>
+          )}
           <div>
-            <label
-              htmlFor="device-imei"
-              className="block text-sm font-medium text-slate-700 mb-1"
-            >
-              เลข IMEI (15 หลัก) *
-            </label>
-            <input
-              id="device-imei"
-              type="text"
-              required
-              maxLength={15}
-              value={deviceImei}
-              onChange={(e) => setDeviceImei(e.target.value)}
-              placeholder="356789123456789"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="device-product"
-              className="block text-sm font-medium text-slate-700 mb-1"
-            >
-              รุ่นสินค้า *
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              รุ่นสินค้า
             </label>
             <select
-              id="device-product"
-              required
               value={deviceProductId}
               onChange={(e) =>
                 setDeviceProductId(
                   e.target.value ? Number(e.target.value) : '',
                 )
               }
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
             >
               <option value="">-- เลือกรุ่นสินค้า --</option>
               {products.map((p) => (
                 <option key={p.id} value={p.id}>
-                  [{p.sku}] {p.brand} {p.model} ({formatCurrency(p.price)})
+                  {p.brand} {p.model} ({p.sku})
                 </option>
               ))}
             </select>
           </div>
           <div>
-            <label
-              htmlFor="device-cost"
-              className="block text-sm font-medium text-slate-700 mb-1"
-            >
-              ราคาทุน (บาท — ไม่บังคับ)
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              เลข IMEI 15 หลัก
             </label>
             <input
-              id="device-cost"
+              required
+              type="text"
+              maxLength={15}
+              value={deviceImei}
+              onChange={(e) => setDeviceImei(e.target.value)}
+              placeholder="เช่น 358901234567899"
+              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              ราคาทุน (฿ ไม่บังคับ)
+            </label>
+            <input
               type="number"
               min="0"
               step="0.01"
               value={deviceCost}
               onChange={(e) => setDeviceCost(e.target.value)}
-              placeholder="35000"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+              placeholder="เช่น 37500"
+              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm tabular-nums"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={() => setIsDeviceModalOpen(false)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="px-4 py-2 bg-slate-100 rounded-xl text-xs font-bold text-slate-700 cursor-pointer"
             >
               ยกเลิก
             </button>
             <button
               type="submit"
               disabled={isSavingDevice}
-              className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
-              {isSavingDevice ? 'กำลังบันทึก...' : 'รับเครื่องเข้าสต็อก'}
+              <Smartphone className="w-3.5 h-3.5" />
+              {isSavingDevice ? 'กำลังบันทึก...' : 'บันทึกเข้าสต็อก'}
             </button>
           </div>
         </form>
       </Modal>
 
-      {/* Create / Edit Product Modal */}
+      {/* Product Modal */}
       <Modal
         open={isProductModalOpen}
-        title={editingProduct ? 'แก้ไขข้อมูลรุ่นสินค้า' : 'เพิ่มรุ่นสินค้าใหม่'}
+        title={editingProduct ? 'แก้ไขรุ่นสินค้า' : 'เพิ่มรุ่นสินค้าใหม่'}
         onClose={() => setIsProductModalOpen(false)}
       >
-        {productError && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-            {productError}
-          </div>
-        )}
         <form onSubmit={handleSaveProduct} className="space-y-4">
+          {productError && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+              {productError}
+            </div>
+          )}
           <div>
-            <label
-              htmlFor="product-sku"
-              className="block text-sm font-medium text-slate-700 mb-1"
-            >
-              รหัส SKU *
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              รหัส SKU
             </label>
             <input
-              id="product-sku"
-              type="text"
               required
               disabled={Boolean(editingProduct)}
+              type="text"
               value={productSku}
               onChange={(e) => setProductSku(e.target.value)}
-              placeholder="IP15P-256-BLK"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm disabled:bg-slate-100 disabled:text-slate-500 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+              placeholder="เช่น IP16PM-256-TI"
+              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm disabled:bg-slate-100"
             />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label
-                htmlFor="product-brand"
-                className="block text-sm font-medium text-slate-700 mb-1"
-              >
-                ยี่ห้อ *
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                ยี่ห้อ
               </label>
               <input
-                id="product-brand"
-                type="text"
                 required
+                type="text"
                 value={productBrand}
                 onChange={(e) => setProductBrand(e.target.value)}
                 placeholder="Apple"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
               />
             </div>
             <div>
-              <label
-                htmlFor="product-model"
-                className="block text-sm font-medium text-slate-700 mb-1"
-              >
-                รุ่น *
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                ชื่อรุ่น
               </label>
               <input
-                id="product-model"
-                type="text"
                 required
+                type="text"
                 value={productModel}
                 onChange={(e) => setProductModel(e.target.value)}
-                placeholder="iPhone 15 Pro 256GB"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                placeholder="iPhone 16 Pro Max"
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
               />
             </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label
-                htmlFor="product-price"
-                className="block text-sm font-medium text-slate-700 mb-1"
-              >
-                ราคาขาย (บาท) *
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                ราคาขาย (฿)
               </label>
               <input
-                id="product-price"
-                type="number"
                 required
+                type="number"
                 min="1"
                 step="0.01"
                 value={productPrice}
                 onChange={(e) => setProductPrice(e.target.value)}
-                placeholder="41900"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm tabular-nums"
               />
             </div>
             <div>
-              <label
-                htmlFor="product-warranty"
-                className="block text-sm font-medium text-slate-700 mb-1"
-              >
-                ระยะประกัน (เดือน) *
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                ระยะประกัน (เดือน)
               </label>
               <input
-                id="product-warranty"
-                type="number"
                 required
+                type="number"
                 min="0"
-                step="1"
                 value={productWarrantyMonths}
                 onChange={(e) => setProductWarrantyMonths(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm tabular-nums"
               />
             </div>
           </div>
@@ -744,16 +866,16 @@ export function DevicesStockPage() {
             <button
               type="button"
               onClick={() => setIsProductModalOpen(false)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="px-4 py-2 bg-slate-100 rounded-xl text-xs font-bold text-slate-700 cursor-pointer"
             >
               ยกเลิก
             </button>
             <button
               type="submit"
               disabled={isSavingProduct}
-              className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold cursor-pointer"
             >
-              {isSavingProduct ? 'กำลังบันทึก...' : 'บันทึกข้อมูล'}
+              {isSavingProduct ? 'กำลังบันทึก...' : 'บันทึกรุ่นสินค้า'}
             </button>
           </div>
         </form>
