@@ -334,7 +334,7 @@ export const swaggerSpec = {
         '/sales/warranties/check': {
             get: {
                 tags: ['Sales - Warranties'],
-                summary: 'ตรวจสอบประกันเครื่องและงานซ่อมจากเลข IMEI',
+                summary: 'ตรวจสอบประกันเครื่องและงานซ่อมจากเลข IMEI (manager, sales, technician, customer)',
                 security: [{ bearerAuth: [] }],
                 parameters: [
                     {
@@ -831,6 +831,77 @@ export const swaggerSpec = {
                 responses: {
                     '200': { description: 'ข้อมูลติดตามสถานะงานซ่อม' },
                     '404': { description: 'ไม่พบข้อมูลงานซ่อมสำหรับรหัสติดตามนี้' },
+                },
+            },
+        },
+        '/repairs/my-customer-jobs': {
+            get: {
+                tags: ['Repairs - Customer Portal'],
+                summary: 'ดูรายการงานซ่อมทั้งหมดของลูกค้าที่ล็อกอินอยู่ (Customer เท่านั้น)',
+                security: [{ bearerAuth: [] }],
+                responses: {
+                    '200': { description: 'รายการงานซ่อมของลูกค้า' },
+                    '403': { description: 'Forbidden' },
+                },
+            },
+        },
+        '/repairs/my-customer-jobs/{id}/quotes/{quoteId}/decide': {
+            patch: {
+                tags: ['Repairs - Customer Portal'],
+                summary: 'ลูกค้ากดอนุมัติหรือปฏิเสธใบเสนอราคาของงานตัวเอง (Customer เท่านั้น)',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 1 },
+                    },
+                    {
+                        name: 'quoteId',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 1 },
+                    },
+                ],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['decision'],
+                                properties: {
+                                    decision: { type: 'string', enum: ['approved', 'rejected'] },
+                                    note: { type: 'string' },
+                                },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    '200': { description: 'บันทึกการตัดสินใจสำเร็จ' },
+                    '403': { description: 'ไม่ใช่ใบงานของลูกค้าท่านนี้' },
+                    '409': { description: 'สถานะใบงานไม่ถูกต้อง' },
+                },
+            },
+        },
+        '/repairs/my-customer-jobs/{id}/receipt.pdf': {
+            get: {
+                tags: ['Repairs - Customer Portal'],
+                summary: 'ดาวน์โหลดใบรับซ่อม PDF ของงานตัวเอง (Customer เท่านั้น)',
+                security: [{ bearerAuth: [] }],
+                parameters: [
+                    {
+                        name: 'id',
+                        in: 'path',
+                        required: true,
+                        schema: { type: 'integer', example: 1 },
+                    },
+                ],
+                responses: {
+                    '200': { description: 'PDF application/pdf' },
+                    '403': { description: 'ไม่ใช่ใบงานของลูกค้าท่านนี้' },
                 },
             },
         },

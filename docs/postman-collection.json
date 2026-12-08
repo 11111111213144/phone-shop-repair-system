@@ -1,0 +1,342 @@
+{
+  "info": {
+    "_postman_id": "a7f8c3d2-4e9b-41a0-8f3e-1b2c3d4e5f6a",
+    "name": "Phone Shop & Repair Center API",
+    "description": "REST API Collection สำหรับระบบร้านขายโทรศัพท์มือถือและศูนย์ซ่อม (MobilePro POS & Repair Center)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000/api",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "1. System & Auth",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        },
+        {
+          "name": "Login (Manager)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.token) {",
+                  "  pm.collectionVariables.set('token', json.data.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"manager@phoneshop.local\",\n  \"password\": \"password1234\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login (Customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.token) {",
+                  "  pm.collectionVariables.set('token', json.data.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"customer@phoneshop.local\",\n  \"password\": \"password1234\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Get Current User (/auth/me)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Sales, IMEI & Warranty",
+      "item": [
+        {
+          "name": "List Products",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/sales/products"
+          }
+        },
+        {
+          "name": "Create Product",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"IP16PM-256-DES\",\n  \"brand\": \"Apple\",\n  \"model\": \"iPhone 16 Pro Max 256GB Desert Titanium\",\n  \"price\": 48900,\n  \"warrantyMonths\": 12\n}"
+            },
+            "url": "{{baseUrl}}/sales/products"
+          }
+        },
+        {
+          "name": "List In-Stock Devices",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/sales/devices?status=in_stock"
+          }
+        },
+        {
+          "name": "Receive Device (IMEI)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"imei\": \"358901234567899\",\n  \"productId\": 1,\n  \"cost\": 37500\n}"
+            },
+            "url": "{{baseUrl}}/sales/devices"
+          }
+        },
+        {
+          "name": "Create Sale Order (POS)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deviceId\": 1,\n  \"customerId\": 1,\n  \"paymentMethod\": \"transfer\"\n}"
+            },
+            "url": "{{baseUrl}}/sales"
+          }
+        },
+        {
+          "name": "Download Sale Receipt PDF",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/sales/1/receipt.pdf"
+          }
+        },
+        {
+          "name": "Check Warranty by IMEI",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/sales/warranties/check?imei=358901234567804"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Repairs & Customer Portal",
+      "item": [
+        {
+          "name": "List Technicians",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/repairs/technicians"
+          }
+        },
+        {
+          "name": "List All Repair Jobs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/repairs"
+          }
+        },
+        {
+          "name": "Create Repair Job (Intake)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": 1,\n  \"imei\": \"359100000000099\",\n  \"modelName\": \"iPhone 14 Pro 256GB\",\n  \"symptom\": \"หน้าจอแตก ทัชไม่ติด\",\n  \"technicianId\": 1\n}"
+            },
+            "url": "{{baseUrl}}/repairs"
+          }
+        },
+        {
+          "name": "Get Repair Job Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/repairs/1"
+          }
+        },
+        {
+          "name": "Create Repair Quote",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"laborFee\": 600,\n  \"partsEstimate\": 5400,\n  \"diagnosis\": \"หน้าจอ OLED เสียหาย ต้องเปลี่ยนชุดจอใหม่\"\n}"
+            },
+            "url": "{{baseUrl}}/repairs/5/quotes"
+          }
+        },
+        {
+          "name": "Issue Part Usage to Job",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"partId\": 1,\n  \"qty\": 1\n}"
+            },
+            "url": "{{baseUrl}}/repairs/2/parts"
+          }
+        },
+        {
+          "name": "Get Repair Tracking QR Code",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/repairs/1/qr"
+          }
+        },
+        {
+          "name": "Download Repair Receipt PDF",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/repairs/1/receipt.pdf"
+          }
+        },
+        {
+          "name": "Send Customer Email Notification",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/repairs/1/notify"
+          }
+        },
+        {
+          "name": "Public Track by Token (No Auth)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/repairs/track/demo-track-quote"
+          }
+        },
+        {
+          "name": "Customer: List Own Repair Jobs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/repairs/my-customer-jobs"
+          }
+        },
+        {
+          "name": "Customer: Decide Quote",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"approved\"\n}"
+            },
+            "url": "{{baseUrl}}/repairs/my-customer-jobs/4/quotes/4/decide"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Parts Inventory",
+      "item": [
+        {
+          "name": "List All Parts",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/parts"
+          }
+        },
+        {
+          "name": "List Low Stock Parts",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/parts?lowStock=true"
+          }
+        },
+        {
+          "name": "Restock Part (+5)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"adjustQty\": 5\n}"
+            },
+            "url": "{{baseUrl}}/parts/1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Admin: Reports & Users",
+      "item": [
+        {
+          "name": "Dashboard Summary",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/reports/dashboard"
+          }
+        },
+        {
+          "name": "Revenue Report",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/reports/revenue"
+          }
+        },
+        {
+          "name": "List Users (Manager)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/users"
+          }
+        }
+      ]
+    }
+  ]
+}

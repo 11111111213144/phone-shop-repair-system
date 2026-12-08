@@ -42,6 +42,9 @@ const mockTx = vi.hoisted(() => ({
 }));
 
 const mockPrisma = vi.hoisted(() => ({
+  customer: {
+    findUnique: vi.fn(),
+  },
   technician: {
     findMany: vi.fn(),
     findUnique: vi.fn(),
@@ -1106,6 +1109,87 @@ describe('Repairs API', () => {
 
       expect(res.status).toBe(404);
       expect(res.body.success).toBe(false);
+    });
+  });
+
+  describe('Customer Self-Service Repair Endpoints', () => {
+    it('GET /api/repairs/my-customer-jobs blocks non-customer roles (403) and returns own jobs or [] for customer', async () => {
+      const salesForbidden = await request(app)
+        .get('/api/repairs/my-customer-jobs')
+        .set('Authorization', `Bearer ${salesToken}`);
+      expect(salesForbidden.status).toBe(403);
+
+      const managerForbidden = await request(app)
+        .get('/api/repairs/my-customer-jobs')
+        .set('Authorization', `Bearer ${managerToken}`);
+      expect(managerForbidden.status).toBe(403);
+
+      mockPrisma.customer.findUnique.mockResolvedValueOnce(null);
+      const noProfileRes = await request(app)
+        .get('/api/repairs/my-customer-jobs')
+        .set('Authorization', `Bearer ${customerToken}`);
+      expect(noProfileRes.status).toBe(200);
+      expect(noProfileRes.body.data).toEqual([]);
+
+      mockPrisma.customer.findUnique.mockResolvedValueOnce({ id: 50, userId: 4 });
+      mockPrisma.repairJob.findMany.mockResolvedValueOnce([
+        { id: 1, jobNo: 'RP-20261207-0002', status: RepairStatus.awaiting_approval },
+      ]);
+
+      const ownRes = await request(app)
+        .get('/api/repairs/my-customer-jobs')
+        .set('Authorization', `Bearer ${customerToken}`);
+      expect(ownRes.status).toBe(200);
+      expect(ownRes.body.data).toHaveLength(1);
+      expect(ownRes.body.data[0].jobNo).toBe('RP-20261207-0002');
+    });
+
+    it('PATCH /api/repairs/my-customer-jobs/:id/quotes/:quoteId/decide enforces ownership (403) and approves own quote (200)', async () => {
+      mockPrisma.repairJob.findUnique.mockResolvedValueOnce({
+        id: 2,
+        customer: { id: 99, userId: 999 },
+      });
+
+      const forbiddenRes = await request(app)
+        .patch('/api/repairs/my-customer-jobs/2/quotes/10/decide')
+        .set('Authorization', `Bearer ${customerToken}`)
+        .send({ decision: 'approved' });
+      expect(forbiddenRes.status).toBe(403);
+
+      mockPrisma.repairJob.findUnique.mockResolvedValueOnce({
+        id: 1,
+        customer: { id: 50, userId: 4 },
+      });
+      mockTx.repairJob.findUnique.mockResolvedValueOnce({
+        id: 1,
+        status: RepairStatus.awaiting_approval,
+      });
+      mockTx.repairQuote.findFirst.mockResolvedValueOnce({
+        id: 10,
+        repairJobId: 1,
+        status: QuoteStatus.pending,
+      });
+      mockTx.repairQuote.update.mockResolvedValueOnce({
+        id: 10,
+        status: QuoteStatus.approved,
+      });
+      mockTx.repairJob.update.mockResolvedValueOnce({
+        id: 1,
+        status: RepairStatus.approved,
+      });
+      mockTx.repairStatusLog.create.mockResolvedValueOnce({ id: 1 });
+      mockTx.repairJob.findUniqueOrThrow.mockResolvedValueOnce({
+        id: 1,
+        status: RepairStatus.approved,
+        quotes: [{ id: 10, status: QuoteStatus.approved }],
+      });
+
+      const okRes = await request(app)
+        .patch('/api/repairs/my-customer-jobs/1/quotes/10/decide')
+        .set('Authorization', `Bearer ${customerToken}`)
+        .send({ decision: 'approved' });
+      expect(okRes.status).toBe(200);
+      expect(okRes.body.data.quote.status).toBe(QuoteStatus.approved);
     });
   });
 });

@@ -60,6 +60,14 @@ function salesToken(userId = 2): string {
   );
 }
 
+function customerToken(userId = 4): string {
+  return jwt.sign(
+    { userId, email: 'customer@phoneshop.local', role: Role.customer },
+    config.jwtSecret,
+    { expiresIn: '1h' },
+  );
+}
+
 describe('Sales API', () => {
   const token = salesToken();
 
@@ -316,6 +324,31 @@ describe('Sales API', () => {
         .set('Authorization', `Bearer ${token}`);
 
       expect(res.status).toBe(404);
+    });
+
+    it('allows customer role on GET /api/sales/warranties/check while blocking GET /api/sales/products (403)', async () => {
+      const custToken = customerToken();
+
+      const blockedProducts = await request(app)
+        .get('/api/sales/products')
+        .set('Authorization', `Bearer ${custToken}`);
+      expect(blockedProducts.status).toBe(403);
+
+      mockPrisma.device.findUnique.mockResolvedValueOnce({
+        id: 10,
+        imei: '358901234567804',
+        status: 'sold',
+        modelName: null,
+        product: { brand: 'Apple', model: 'iPhone 15 Pro' },
+        customer: { id: 1, name: 'คุณสมชาย ใจดี', phone: '0812345678' },
+        warranties: [],
+      });
+
+      const allowedWarranty = await request(app)
+        .get('/api/sales/warranties/check?imei=358901234567804')
+        .set('Authorization', `Bearer ${custToken}`);
+      expect(allowedWarranty.status).toBe(200);
+      expect(allowedWarranty.body.data.device.imei).toBe('358901234567804');
     });
   });
 });
