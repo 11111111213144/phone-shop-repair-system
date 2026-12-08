@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
+  Cpu,
+  Pencil,
+  Plus,
+  Search,
+} from 'lucide-react';
+import {
   createPartApi,
   listPartsApi,
   updatePartApi,
@@ -7,9 +14,12 @@ import {
 import { issuePartUsageApi, listRepairJobsApi } from '../../api/repairs.api';
 import { formatCurrency } from '../../components/formatters';
 import { Modal } from '../../components/Modal';
+import { useToast } from '../../components/useToast';
 import { REPAIR_STATUS, type Part, type RepairJob } from '../../types';
 
 export function PartsPage() {
+  const { addToast } = useToast();
+
   const [parts, setParts] = useState<Part[]>([]);
   const [activeJobs, setActiveJobs] = useState<RepairJob[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -32,7 +42,7 @@ export function PartsPage() {
 
   // Adjust Stock Modal
   const [adjustPart, setAdjustPart] = useState<Part | null>(null);
-  const [adjustQty, setAdjustQty] = useState('1');
+  const [adjustQty, setAdjustQty] = useState('5');
   const [adjustError, setAdjustError] = useState<string | null>(null);
   const [isAdjusting, setIsAdjusting] = useState(false);
 
@@ -42,8 +52,6 @@ export function PartsPage() {
   const [issueQty, setIssueQty] = useState('1');
   const [issueError, setIssueError] = useState<string | null>(null);
   const [isIssuing, setIsIssuing] = useState(false);
-
-  const [bannerMessage, setBannerMessage] = useState<string | null>(null);
 
   const refreshData = useCallback(async () => {
     setIsLoading(true);
@@ -72,7 +80,6 @@ export function PartsPage() {
 
   useEffect(() => {
     let cancelled = false;
-
     Promise.all([listPartsApi(), listRepairJobsApi()])
       .then(([partsRes, jobsRes]) => {
         if (cancelled) return;
@@ -95,11 +102,8 @@ export function PartsPage() {
         );
       })
       .finally(() => {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+        if (!cancelled) setIsLoading(false);
       });
-
     return () => {
       cancelled = true;
     };
@@ -113,11 +117,7 @@ export function PartsPage() {
       (sum, p) => sum + Number(p.unitPrice) * p.stockQty,
       0,
     );
-    return {
-      totalItems: parts.length,
-      lowStockCount,
-      totalValue,
-    };
+    return { totalItems: parts.length, lowStockCount, totalValue };
   }, [parts]);
 
   const filteredParts = useMemo(() => {
@@ -177,7 +177,7 @@ export function PartsPage() {
           minQty,
           unitPrice,
         });
-        setBannerMessage(`แก้ไขข้อมูลอะไหล่ "${partName.trim()}" เรียบร้อยแล้ว`);
+        addToast('แก้ไขอัปเดตอะไหล่แล้ว', partName.trim(), 'success');
       } else {
         if (!Number.isInteger(stockQty) || stockQty < 0) {
           setPartModalError('จำนวนสต็อกเริ่มต้นต้องเป็นจำนวนเต็มที่ไม่ติดลบ');
@@ -191,7 +191,7 @@ export function PartsPage() {
           minQty,
           unitPrice,
         });
-        setBannerMessage(`เพิ่มอะไหล่ "${partName.trim()}" เรียบร้อยแล้ว`);
+        addToast('เพิ่มอะไหล่ใหม่แล้ว', partName.trim(), 'success');
       }
       setIsPartModalOpen(false);
       await refreshData();
@@ -224,8 +224,10 @@ export function PartsPage() {
     setIsAdjusting(true);
     try {
       await updatePartApi(adjustPart.id, { adjustQty: delta });
-      setBannerMessage(
-        `ปรับสต็อก "${adjustPart.name}" (${delta > 0 ? `+${delta}` : delta}) เรียบร้อยแล้ว`,
+      addToast(
+        'ปรับสต็อกอะไหล่แล้ว',
+        `${adjustPart.name} (${delta > 0 ? `+${delta}` : delta} ชิ้น)`,
+        'success',
       );
       setAdjustPart(null);
       await refreshData();
@@ -263,12 +265,11 @@ export function PartsPage() {
 
     setIsIssuing(true);
     try {
-      await issuePartUsageApi(issueJobId, {
-        partId: issuePart.id,
-        qty,
-      });
-      setBannerMessage(
-        `เบิกอะไหล่ "${issuePart.name}" จำนวน ${qty} ชิ้นเข้างานซ่อมเรียบร้อยแล้ว`,
+      await issuePartUsageApi(issueJobId, { partId: issuePart.id, qty });
+      addToast(
+        'เบิกอะไหล่เข้างานซ่อมแล้ว',
+        `${issuePart.name} x${qty} ชิ้น`,
+        'success',
       );
       setIssuePart(null);
       await refreshData();
@@ -282,187 +283,177 @@ export function PartsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">คลังอะไหล่และการเบิก</h1>
-          <p className="text-sm text-slate-600 mt-1">
-            จัดการสต็อกอะไหล่ แจ้งเตือนอะไหล่ใกล้หมด และเบิกอะไหล่เข้างานซ่อมแบบตัดสต็อกอัตโนมัติ
+          <h1 className="text-xl font-bold text-slate-900">
+            คลังอะไหล่และการเบิกใช้งาน
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            ติดตามสต็อกอะไหล่ แจ้งเตือนจุดสั่งซื้อขั้นต่ำ
+            และเบิกอะไหล่เข้างานซ่อมแบบตัดสต็อกอัตโนมัติ
           </p>
         </div>
-
         <button
           type="button"
           onClick={openCreatePartModal}
-          className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 transition-colors self-start sm:self-auto cursor-pointer"
+          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 self-start cursor-pointer"
         >
-          + เพิ่มอะไหล่ใหม่
+          <Plus className="w-4 h-4" /> เพิ่มอะไหล่ใหม่
         </button>
       </div>
 
-      {/* Stat Cards */}
+      {/* KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <p className="text-xs font-medium text-slate-500">รายการอะไหล่ทั้งหมด</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1">
-            {stats.totalItems}
-          </p>
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+          <div className="text-xs font-semibold text-slate-500">
+            รายการอะไหล่ทั้งหมด
+          </div>
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+            {stats.totalItems} รายการ
+          </div>
         </div>
-        <div
-          className={`rounded-xl border p-4 ${
-            stats.lowStockCount > 0
-              ? 'bg-rose-50 border-rose-200'
-              : 'bg-white border-slate-200'
+        <button
+          type="button"
+          onClick={() => setLowStockOnly((prev) => !prev)}
+          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+            lowStockOnly
+              ? 'border-red-500 bg-red-50 ring-2 ring-red-100'
+              : stats.lowStockCount > 0
+                ? 'border-red-200 bg-white'
+                : 'border-slate-200 bg-white'
           }`}
         >
-          <p
-            className={`text-xs font-medium ${
-              stats.lowStockCount > 0 ? 'text-rose-700' : 'text-slate-500'
+          <div className="text-xs font-semibold text-slate-500 flex items-center justify-between">
+            <span>ใกล้หมดสต็อก (คลิกเพื่อกรอง)</span>
+            {stats.lowStockCount > 0 && (
+              <AlertTriangle className="w-4 h-4 text-red-500" />
+            )}
+          </div>
+          <div
+            className={`text-2xl font-bold mt-1 tabular-nums ${
+              stats.lowStockCount > 0 ? 'text-red-600' : 'text-emerald-600'
             }`}
           >
-            อะไหล่ใกล้หมด (≤ ขั้นต่ำ)
-          </p>
-          <p
-            className={`text-2xl font-bold mt-1 ${
-              stats.lowStockCount > 0 ? 'text-rose-700' : 'text-slate-900'
-            }`}
-          >
-            {stats.lowStockCount}
-          </p>
-        </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <p className="text-xs font-medium text-slate-500">มูลค่าอะไหล่คงคลัง</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1">
+            {stats.lowStockCount} รายการ
+          </div>
+        </button>
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+          <div className="text-xs font-semibold text-slate-500">
+            มูลค่าสต็อกรวม
+          </div>
+          <div className="text-2xl font-bold text-blue-600 mt-1 tabular-nums">
             {formatCurrency(stats.totalValue)}
-          </p>
+          </div>
         </div>
       </div>
 
-      {bannerMessage && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 flex items-center justify-between gap-2">
-          <span>{bannerMessage}</span>
-          <button
-            type="button"
-            onClick={() => setBannerMessage(null)}
-            className="text-xs font-semibold text-emerald-700 hover:underline cursor-pointer"
-          >
-            ปิด
-          </button>
-        </div>
-      )}
-
       {loadError && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
           {loadError}
         </div>
       )}
 
-      {/* Table Section */}
-      <section className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={lowStockOnly}
-              onChange={(e) => setLowStockOnly(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
-            />
-            แสดงเฉพาะอะไหล่ใกล้หมด
-          </label>
-
-          <div className="flex gap-2">
+      {/* Search & Table */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-4 border-b border-slate-100 flex flex-wrap gap-3 items-center justify-between">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="ค้นหารหัสหรือชื่ออะไหล่..."
-              className="w-full sm:w-72 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+              placeholder="ค้นหารหัส SKU อะไหล่ หรือชื่ออะไหล่..."
+              className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-blue-500"
             />
+          </div>
+          {lowStockOnly && (
             <button
               type="button"
-              onClick={() => void refreshData()}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              onClick={() => setLowStockOnly(false)}
+              className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
             >
-              รีเฟรช
+              แสดงทั้งหมด
             </button>
-          </div>
+          )}
         </div>
 
         {isLoading ? (
-          <div className="py-10 text-center text-sm text-slate-500">
-            กำลังโหลดข้อมูลอะไหล่...
+          <div className="p-10 text-center text-sm text-slate-400">
+            กำลังโหลดรายการอะไหล่...
           </div>
         ) : filteredParts.length === 0 ? (
-          <div className="py-10 text-center text-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
-            ไม่พบรายการอะไหล่ที่ตรงกับเงื่อนไข
+          <div className="p-10 text-center text-sm text-slate-400">
+            ไม่พบรายการอะไหล่
           </div>
         ) : (
-          <div className="overflow-x-auto -mx-5 px-5">
-            <table className="w-full text-left text-sm border-collapse min-w-[760px]">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs font-semibold uppercase text-slate-500">
-                  <th className="py-2.5 pr-3">รหัสอะไหล่</th>
-                  <th className="py-2.5 pr-3">ชื่ออะไหล่</th>
-                  <th className="py-2.5 pr-3 text-center">คงเหลือ</th>
-                  <th className="py-2.5 pr-3 text-center">ขั้นต่ำ</th>
-                  <th className="py-2.5 pr-3 text-right">ราคา/หน่วย</th>
-                  <th className="py-2.5 text-right">จัดการ</th>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs min-w-[740px]">
+              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th className="p-3.5 font-semibold">รหัสอะไหล่</th>
+                  <th className="p-3.5 font-semibold">ชื่ออะไหล่</th>
+                  <th className="p-3.5 font-semibold text-center">
+                    คงเหลือ / ขั้นต่ำ
+                  </th>
+                  <th className="p-3.5 font-semibold text-right">
+                    ราคาต่อหน่วย
+                  </th>
+                  <th className="p-3.5 font-semibold text-right">จัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredParts.map((part) => {
-                  const isLow = part.isLowStock ?? part.stockQty <= part.minQty;
+                {filteredParts.map((p) => {
+                  const isLow = p.isLowStock ?? p.stockQty <= p.minQty;
                   return (
-                    <tr key={part.id} className="hover:bg-slate-50/80">
-                      <td className="py-3 pr-3 font-mono text-xs font-semibold text-slate-900">
-                        {part.partNo}
+                    <tr
+                      key={p.id}
+                      className={isLow ? 'bg-red-50/50' : 'hover:bg-slate-50/70'}
+                    >
+                      <td className="p-3.5 font-bold tabular-nums text-slate-700">
+                        {p.partNo}
                       </td>
-                      <td className="py-3 pr-3 font-medium text-slate-900">
-                        {part.name}
+                      <td className="p-3.5 font-bold text-slate-900">
+                        {p.name}
                       </td>
-                      <td className="py-3 pr-3 text-center">
+                      <td className="p-3.5 text-center">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                          className={`px-2.5 py-1 rounded-full font-bold tabular-nums ${
                             isLow
-                              ? 'bg-rose-100 text-rose-800'
+                              ? 'bg-red-100 text-red-700'
                               : 'bg-emerald-50 text-emerald-700'
                           }`}
                         >
-                          {part.stockQty}
-                          {isLow && <span>(ใกล้หมด)</span>}
+                          {p.stockQty} / {p.minQty}
                         </span>
                       </td>
-                      <td className="py-3 pr-3 text-center text-slate-600">
-                        {part.minQty}
+                      <td className="p-3.5 text-right font-bold text-slate-900 tabular-nums">
+                        {formatCurrency(p.unitPrice)}
                       </td>
-                      <td className="py-3 pr-3 text-right font-semibold text-slate-900">
-                        {formatCurrency(part.unitPrice)}
-                      </td>
-                      <td className="py-3 text-right">
-                        <div className="inline-flex flex-wrap justify-end gap-1.5">
-                          <button
-                            type="button"
-                            disabled={part.stockQty <= 0}
-                            onClick={() => openIssueModal(part)}
-                            className="rounded-lg bg-sky-50 border border-sky-200 px-2.5 py-1 text-xs font-medium text-sky-700 hover:bg-sky-100 disabled:opacity-40 cursor-pointer"
-                          >
-                            เบิกเข้างานซ่อม
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openAdjustModal(part)}
-                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
-                          >
-                            ปรับสต็อก
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openEditPartModal(part)}
-                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
-                          >
-                            แก้ไข
-                          </button>
-                        </div>
+                      <td className="p-3.5 text-right space-x-1.5 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => openAdjustModal(p)}
+                          className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg font-bold cursor-pointer"
+                        >
+                          + รับเข้า / ปรับสต็อก
+                        </button>
+                        <button
+                          type="button"
+                          disabled={p.stockQty <= 0 || activeJobs.length === 0}
+                          onClick={() => openIssueModal(p)}
+                          className="px-2.5 py-1.5 bg-violet-50 hover:bg-violet-100 disabled:opacity-40 text-violet-700 rounded-lg font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Cpu className="w-3 h-3" /> เบิกเข้างาน
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditPartModal(p)}
+                          className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" /> แก้ไข
+                        </button>
                       </td>
                     </tr>
                   );
@@ -471,7 +462,7 @@ export function PartsPage() {
             </table>
           </div>
         )}
-      </section>
+      </div>
 
       {/* Create / Edit Part Modal */}
       <Modal
@@ -479,103 +470,80 @@ export function PartsPage() {
         title={editingPart ? 'แก้ไขข้อมูลอะไหล่' : 'เพิ่มอะไหล่ใหม่'}
         onClose={() => setIsPartModalOpen(false)}
       >
-        {partModalError && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-            {partModalError}
-          </div>
-        )}
         <form onSubmit={handleSavePart} className="space-y-4">
+          {partModalError && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+              {partModalError}
+            </div>
+          )}
           <div>
-            <label
-              htmlFor="part-no"
-              className="block text-sm font-medium text-slate-700 mb-1"
-            >
-              รหัสอะไหล่ *
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              รหัสอะไหล่ (Part No.)
             </label>
             <input
-              id="part-no"
-              type="text"
               required
               disabled={Boolean(editingPart)}
+              type="text"
               value={partNo}
               onChange={(e) => setPartNo(e.target.value)}
-              placeholder="BAT-IP15"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm disabled:bg-slate-100 disabled:text-slate-500 focus:border-sky-500 focus:outline-none"
+              placeholder="เช่น SCR-IP15P"
+              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm disabled:bg-slate-100"
             />
           </div>
           <div>
-            <label
-              htmlFor="part-name"
-              className="block text-sm font-medium text-slate-700 mb-1"
-            >
-              ชื่ออะไหล่ *
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              ชื่ออะไหล่
             </label>
             <input
-              id="part-name"
-              type="text"
               required
+              type="text"
               value={partName}
               onChange={(e) => setPartName(e.target.value)}
-              placeholder="แบตเตอรี่ iPhone 15"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+              placeholder="เช่น หน้าจอ OLED iPhone 15 Pro"
+              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
             />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             {!editingPart && (
               <div>
-                <label
-                  htmlFor="part-stock"
-                  className="block text-sm font-medium text-slate-700 mb-1"
-                >
-                  สต็อกเริ่มต้น *
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  สต็อกตั้งต้น
                 </label>
                 <input
-                  id="part-stock"
-                  type="number"
                   required
+                  type="number"
                   min="0"
-                  step="1"
                   value={partStockQty}
                   onChange={(e) => setPartStockQty(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm tabular-nums"
                 />
               </div>
             )}
             <div>
-              <label
-                htmlFor="part-min"
-                className="block text-sm font-medium text-slate-700 mb-1"
-              >
-                จุดแจ้งเตือน (ขั้นต่ำ) *
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                จุดเตือนขั้นต่ำ
               </label>
               <input
-                id="part-min"
-                type="number"
                 required
+                type="number"
                 min="0"
-                step="1"
                 value={partMinQty}
                 onChange={(e) => setPartMinQty(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm tabular-nums"
               />
             </div>
             <div>
-              <label
-                htmlFor="part-price"
-                className="block text-sm font-medium text-slate-700 mb-1"
-              >
-                ราคาต่อหน่วย (บาท) *
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                ราคาต่อหน่วย (฿)
               </label>
               <input
-                id="part-price"
-                type="number"
                 required
-                min="0.01"
+                type="number"
+                min="1"
                 step="0.01"
                 value={partUnitPrice}
                 onChange={(e) => setPartUnitPrice(e.target.value)}
-                placeholder="1200"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm tabular-nums"
               />
             </div>
           </div>
@@ -583,16 +551,16 @@ export function PartsPage() {
             <button
               type="button"
               onClick={() => setIsPartModalOpen(false)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="px-4 py-2 bg-slate-100 rounded-xl text-xs font-bold text-slate-700 cursor-pointer"
             >
               ยกเลิก
             </button>
             <button
               type="submit"
               disabled={isSavingPart}
-              className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold cursor-pointer"
             >
-              {isSavingPart ? 'กำลังบันทึก...' : 'บันทึกข้อมูล'}
+              {isSavingPart ? 'กำลังบันทึก...' : 'บันทึกอะไหล่'}
             </button>
           </div>
         </form>
@@ -601,158 +569,120 @@ export function PartsPage() {
       {/* Adjust Stock Modal */}
       <Modal
         open={Boolean(adjustPart)}
-        title="เติม / ปรับจำนวนสต็อกอะไหล่"
+        title={`ปรับสต็อก — ${adjustPart?.name ?? ''}`}
         onClose={() => setAdjustPart(null)}
+        maxWidthClass="max-w-sm"
       >
-        {adjustPart && (
-          <form onSubmit={handleAdjustStock} className="space-y-4">
-            {adjustError && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-                {adjustError}
-              </div>
-            )}
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-sm">
-              <div className="font-semibold text-slate-900">
-                [{adjustPart.partNo}] {adjustPart.name}
-              </div>
-              <div className="text-xs text-slate-600 mt-1">
-                คงเหลือปัจจุบัน: <span className="font-bold">{adjustPart.stockQty}</span> ชิ้น
-              </div>
+        <form onSubmit={handleAdjustStock} className="space-y-4">
+          {adjustError && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+              {adjustError}
             </div>
-            <div>
-              <label
-                htmlFor="adjust-qty"
-                className="block text-sm font-medium text-slate-700 mb-1"
-              >
-                จำนวนที่ต้องการเพิ่ม (+) หรือลด (-) *
-              </label>
-              <input
-                id="adjust-qty"
-                type="number"
-                required
-                step="1"
-                value={adjustQty}
-                onChange={(e) => setAdjustQty(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
-              />
-              <p className="text-xs text-slate-500 mt-1">
-                ใส่เลขบวกเพื่อเติมสต็อก (เช่น 10) หรือใส่เลขลบเพื่อลดสต็อก (เช่น -2)
-              </p>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setAdjustPart(null)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                ยกเลิก
-              </button>
-              <button
-                type="submit"
-                disabled={isAdjusting}
-                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
-              >
-                {isAdjusting ? 'กำลังปรับสต็อก...' : 'ยืนยันปรับสต็อก'}
-              </button>
-            </div>
-          </form>
-        )}
+          )}
+          <div className="text-xs text-slate-500">
+            สต็อกปัจจุบัน:{' '}
+            <span className="font-bold text-slate-900 tabular-nums">
+              {adjustPart?.stockQty ?? 0} ชิ้น
+            </span>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              จำนวนที่เพิ่ม/ลด (เช่น 5 หรือ -2)
+            </label>
+            <input
+              required
+              type="number"
+              value={adjustQty}
+              onChange={(e) => setAdjustQty(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setAdjustPart(null)}
+              className="px-4 py-2 bg-slate-100 rounded-xl text-xs font-bold text-slate-700 cursor-pointer"
+            >
+              ยกเลิก
+            </button>
+            <button
+              type="submit"
+              disabled={isAdjusting}
+              className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold cursor-pointer"
+            >
+              {isAdjusting ? 'กำลังปรับ...' : 'ยืนยันปรับสต็อก'}
+            </button>
+          </div>
+        </form>
       </Modal>
 
-      {/* Issue Part to Repair Job Modal */}
+      {/* Issue Part to Job Modal */}
       <Modal
         open={Boolean(issuePart)}
-        title="เบิกอะไหล่เข้างานซ่อม"
+        title={`เบิกอะไหล่เข้างานซ่อม — ${issuePart?.name ?? ''}`}
         onClose={() => setIssuePart(null)}
+        maxWidthClass="max-w-md"
       >
-        {issuePart && (
-          <form onSubmit={handleIssueToJob} className="space-y-4">
-            {issueError && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-                {issueError}
-              </div>
-            )}
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-sm space-y-1">
-              <div className="font-semibold text-slate-900">
-                [{issuePart.partNo}] {issuePart.name}
-              </div>
-              <div className="text-xs text-slate-600">
-                คงเหลือ: <span className="font-bold">{issuePart.stockQty}</span> ชิ้น · ราคา/หน่วย:{' '}
-                {formatCurrency(issuePart.unitPrice)}
-              </div>
+        <form onSubmit={handleIssueToJob} className="space-y-4">
+          {issueError && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+              {issueError}
             </div>
-
-            <div>
-              <label
-                htmlFor="issue-modal-job"
-                className="block text-sm font-medium text-slate-700 mb-1"
-              >
-                เลือกใบงานซ่อม (สถานะอนุมัติซ่อม / กำลังซ่อม) *
-              </label>
-              <select
-                id="issue-modal-job"
-                required
-                value={issueJobId}
-                onChange={(e) =>
-                  setIssueJobId(e.target.value ? Number(e.target.value) : '')
-                }
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
-              >
-                <option value="">
-                  {activeJobs.length === 0
-                    ? 'ไม่มีงานซ่อมที่พร้อมเบิกอะไหล่'
-                    : '-- เลือกใบงานซ่อม --'}
+          )}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              เลือกใบงานซ่อมที่กำลังดำเนินการ
+            </label>
+            <select
+              value={issueJobId}
+              onChange={(e) =>
+                setIssueJobId(e.target.value ? Number(e.target.value) : '')
+              }
+              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
+            >
+              <option value="">-- เลือกใบงาน --</option>
+              {activeJobs.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {j.jobNo} ·{' '}
+                  {j.device.product
+                    ? `${j.device.product.brand} ${j.device.product.model}`
+                    : j.device.modelName || '-'}{' '}
+                  ({j.customer.name})
                 </option>
-                {activeJobs.map((job) => (
-                  <option key={job.id} value={job.id}>
-                    {job.jobNo} —{' '}
-                    {job.device.product
-                      ? `${job.device.product.brand} ${job.device.product.model}`
-                      : job.device.modelName || '-'}{' '}
-                    ({job.customer.name})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="issue-modal-qty"
-                className="block text-sm font-medium text-slate-700 mb-1"
-              >
-                จำนวนที่เบิก *
-              </label>
-              <input
-                id="issue-modal-qty"
-                type="number"
-                required
-                min="1"
-                max={issuePart.stockQty}
-                step="1"
-                value={issueQty}
-                onChange={(e) => setIssueQty(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setIssuePart(null)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                ยกเลิก
-              </button>
-              <button
-                type="submit"
-                disabled={isIssuing || activeJobs.length === 0}
-                className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50 cursor-pointer"
-              >
-                {isIssuing ? 'กำลังเบิกอะไหล่...' : 'ยืนยันเบิกอะไหล่'}
-              </button>
-            </div>
-          </form>
-        )}
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              จำนวนที่เบิก (คงเหลือ {issuePart?.stockQty ?? 0})
+            </label>
+            <input
+              required
+              type="number"
+              min="1"
+              max={issuePart?.stockQty ?? 1}
+              value={issueQty}
+              onChange={(e) => setIssueQty(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setIssuePart(null)}
+              className="px-4 py-2 bg-slate-100 rounded-xl text-xs font-bold text-slate-700 cursor-pointer"
+            >
+              ยกเลิก
+            </button>
+            <button
+              type="submit"
+              disabled={isIssuing}
+              className="px-4 py-2 bg-violet-600 text-white rounded-xl text-xs font-bold cursor-pointer"
+            >
+              {isIssuing ? 'กำลังเบิก...' : 'ยืนยันเบิกอะไหล่'}
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

@@ -13,12 +13,15 @@ import {
   assignTechnician,
   createRepairJob,
   createRepairQuote,
+  decideCustomerRepairQuote,
   decideRepairQuote,
+  getCustomerRepairReceiptPdf,
   getRepairJobById,
   getRepairQrData,
   getRepairReceiptPdf,
   issuePartUsage,
   listActiveTechnicians,
+  listCustomerRepairJobs,
   listRepairJobs,
   notifyRepairCustomer,
   trackRepairJobByToken,
@@ -244,6 +247,71 @@ export async function notifyRepairCustomerHandler(
     const id = parsePositiveIntId(req.params.id, 'รหัสใบงานซ่อมไม่ถูกต้อง');
     const data = await notifyRepairCustomer(id);
     res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listCustomerRepairJobsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      throw new AppError('Unauthorized', 401);
+    }
+    const data = await listCustomerRepairJobs(req.user.userId);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function decideCustomerRepairQuoteHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      throw new AppError('Unauthorized', 401);
+    }
+    const id = parsePositiveIntId(req.params.id, 'รหัสใบงานซ่อมไม่ถูกต้อง');
+    const quoteId = parsePositiveIntId(
+      req.params.quoteId,
+      'รหัสใบเสนอราคาไม่ถูกต้อง',
+    );
+    const input = decideRepairQuoteSchema.parse(req.body);
+    const data = await decideCustomerRepairQuote(
+      id,
+      quoteId,
+      input,
+      req.user.userId,
+    );
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getCustomerRepairReceiptPdfHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) {
+      throw new AppError('Unauthorized', 401);
+    }
+    const id = parsePositiveIntId(req.params.id, 'รหัสใบงานซ่อมไม่ถูกต้อง');
+    const { filename, buffer } = await getCustomerRepairReceiptPdf(
+      id,
+      req.user.userId,
+    );
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+    res.send(buffer);
   } catch (error) {
     next(error);
   }

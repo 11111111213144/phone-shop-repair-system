@@ -147,3 +147,27 @@ export function notifyRepairCustomerApi(jobId: number): Promise<
 > {
   return apiFetch(`/repairs/${jobId}/notify`, { method: 'POST' });
 }
+
+export function listMyCustomerRepairJobsApi(): Promise<
+  ApiResponse<RepairJob[]>
+> {
+  return apiFetch<ApiResponse<RepairJob[]>>('/repairs/my-customer-jobs');
+}
+
+export function decideMyCustomerRepairQuoteApi(
+  jobId: number,
+  quoteId: number,
+  payload: DecideRepairQuotePayload,
+): Promise<ApiResponse<{ quote: RepairQuote; job: RepairJob }>> {
+  return apiFetch<ApiResponse<{ quote: RepairQuote; job: RepairJob }>>(
+    `/repairs/my-customer-jobs/${jobId}/quotes/${quoteId}/decide`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function getMyCustomerRepairReceiptPdfApi(jobId: number): Promise<Blob> {
+  return apiFetchBlob(`/repairs/my-customer-jobs/${jobId}/receipt.pdf`);
+}

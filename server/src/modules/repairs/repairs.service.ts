@@ -751,3 +751,57 @@ export async function notifyRepairCustomer(jobId: number) {
     ...emailResult,
   };
 }
+
+export async function listCustomerRepairJobs(userId: number) {
+  const customer = await prisma.customer.findUnique({
+    where: { userId },
+  });
+  if (!customer) {
+    return [];
+  }
+
+  return prisma.repairJob.findMany({
+    where: { customerId: customer.id },
+    include: {
+      ...QUOTE_JOB_INCLUDE,
+      warranty: true,
+      partUsages: {
+        include: { part: true },
+        orderBy: { issuedAt: 'asc' },
+      },
+    },
+    orderBy: { receivedAt: 'desc' },
+  });
+}
+
+async function assertCustomerOwnsRepairJob(jobId: number, userId: number) {
+  const job = await prisma.repairJob.findUnique({
+    where: { id: jobId },
+    include: { customer: true },
+  });
+  if (!job) {
+    throw new AppError('ไม่พบใบงานซ่อม', 404);
+  }
+  if (job.customer.userId !== userId) {
+    throw new AppError('ไม่มีสิทธิ์เข้าถึงใบงานซ่อมนี้', 403);
+  }
+  return job;
+}
+
+export async function decideCustomerRepairQuote(
+  jobId: number,
+  quoteId: number,
+  input: DecideRepairQuoteInput,
+  userId: number,
+) {
+  await assertCustomerOwnsRepairJob(jobId, userId);
+  return decideRepairQuote(jobId, quoteId, input, userId);
+}
+
+export async function getCustomerRepairReceiptPdf(
+  jobId: number,
+  userId: number,
+) {
+  await assertCustomerOwnsRepairJob(jobId, userId);
+  return getRepairReceiptPdf(jobId);
+}

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Download } from 'lucide-react';
 import { getRevenueReportApi } from '../../api/reports.api';
 import {
   formatCurrency,
@@ -6,6 +7,7 @@ import {
   formatDateTime,
 } from '../../components/formatters';
 import { PaymentMethodBadge } from '../../components/StatusBadge';
+import { useToast } from '../../components/useToast';
 import type { RevenueReport } from '../../types';
 
 function toInputDate(date: Date): string {
@@ -16,9 +18,14 @@ function toInputDate(date: Date): string {
 }
 
 export function ReportsPage() {
+  const { addToast } = useToast();
+
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const [activeRange, setActiveRange] = useState<{ from?: string; to?: string }>({});
+  const [activeRange, setActiveRange] = useState<{ from?: string; to?: string }>(
+    {},
+  );
+  const [tab, setTab] = useState<'revenue' | 'technicians'>('revenue');
 
   const [report, setReport] = useState<RevenueReport | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -26,7 +33,6 @@ export function ReportsPage() {
 
   useEffect(() => {
     let cancelled = false;
-
     getRevenueReportApi(activeRange)
       .then((res) => {
         if (cancelled) return;
@@ -40,9 +46,7 @@ export function ReportsPage() {
         );
       })
       .finally(() => {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+        if (!cancelled) setIsLoading(false);
       });
 
     return () => {
@@ -95,17 +99,19 @@ export function ReportsPage() {
       ]),
     ];
     const csv = rows.map((r) => r.join(',')).join('\n');
+    const filename = `revenue-report-${report.range.from || 'all'}-to-${report.range.to || 'all'}.csv`;
     const blob = new Blob([`\uFEFF${csv}`], {
       type: 'text/csv;charset=utf-8;',
     });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `revenue-report-${report.range.from || 'all'}-to-${report.range.to || 'all'}.csv`;
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+    addToast('ส่งออกรายงานสำเร็จ', `ดาวน์โหลดไฟล์ ${filename}`, 'success');
   }
 
   const maxDailyRevenue = report
@@ -113,14 +119,15 @@ export function ReportsPage() {
     : 1;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            รายงานรายได้การขายและงานซ่อม
+          <h1 className="text-xl font-bold text-slate-900">
+            รายงานรายได้ขาย / งานซ่อม &amp; ผลงานช่าง
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            วิเคราะห์รายได้แยกตามช่วงเวลา ช่องทางการชำระเงิน และผลงานรายช่าง (เฉพาะ Manager)
+          <p className="text-xs text-slate-500 mt-0.5">
+            วิเคราะห์รายได้แยกตามช่วงเวลา ช่องทางชำระเงิน และสรุปผลงานรายช่าง
           </p>
         </div>
 
@@ -128,167 +135,174 @@ export function ReportsPage() {
           type="button"
           disabled={!report}
           onClick={handleExportCsv}
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 self-start sm:self-auto cursor-pointer"
+          className="px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 self-start cursor-pointer"
         >
-          ส่งออก CSV
+          <Download className="w-4 h-4" /> Export CSV
         </button>
       </div>
 
-      {/* Date Filters */}
+      {/* Filter Bar */}
       <form
         onSubmit={handleFilterSubmit}
-        className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-end justify-between gap-4"
+        className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-end justify-between gap-4 shadow-xs"
       >
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => handleQuickPreset('all')}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
-          >
-            ทั้งหมด
-          </button>
-          <button
-            type="button"
-            onClick={() => handleQuickPreset('7d')}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
-          >
-            7 วันล่าสุด
-          </button>
-          <button
-            type="button"
-            onClick={() => handleQuickPreset('30d')}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
-          >
-            30 วันล่าสุด
-          </button>
-          <button
-            type="button"
-            onClick={() => handleQuickPreset('month')}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
-          >
-            เดือนนี้
-          </button>
+          {[
+            { id: 'all' as const, label: 'ทั้งหมด' },
+            { id: '7d' as const, label: '7 วันล่าสุด' },
+            { id: '30d' as const, label: '30 วันล่าสุด' },
+            { id: 'month' as const, label: 'เดือนนี้' },
+          ].map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => handleQuickPreset(preset.id)}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+            >
+              {preset.label}
+            </button>
+          ))}
         </div>
 
         <div className="flex flex-wrap items-end gap-2.5">
           <div>
-            <label
-              htmlFor="report-from"
-              className="block text-xs font-medium text-slate-600 mb-1"
-            >
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
               ตั้งแต่วันที่
             </label>
             <input
-              id="report-from"
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-sky-500 focus:outline-none"
+              className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs outline-none focus:border-blue-500"
             />
           </div>
           <div>
-            <label
-              htmlFor="report-to"
-              className="block text-xs font-medium text-slate-600 mb-1"
-            >
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
               ถึงวันที่
             </label>
             <input
-              id="report-to"
               type="date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-sky-500 focus:outline-none"
+              className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs outline-none focus:border-blue-500"
             />
           </div>
           <button
             type="submit"
             disabled={isLoading}
-            className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50 cursor-pointer"
+            className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
           >
             ดูรายงาน
           </button>
         </div>
       </form>
 
+      {/* Segmented Tabs */}
+      <div className="flex gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 w-fit">
+        <button
+          type="button"
+          onClick={() => setTab('revenue')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+            tab === 'revenue'
+              ? 'bg-blue-600 text-white'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          สรุปรายได้ &amp; รายการขาย/ซ่อม
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('technicians')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+            tab === 'technicians'
+              ? 'bg-blue-600 text-white'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          ผลงานซ่อมรายช่าง
+        </button>
+      </div>
+
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
           {error}
         </div>
       )}
 
       {isLoading || !report ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+        <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">
           กำลังประมวลผลรายงานรายได้...
         </div>
-      ) : (
+      ) : tab === 'revenue' ? (
         <>
-          {/* Summary KPIs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <div className="bg-white rounded-2xl border border-slate-900/15 p-5 space-y-1">
-              <p className="text-xs font-medium text-slate-500">รายได้รวมทั้งหมด</p>
-              <p className="text-2xl font-bold text-slate-900">
+          {/* Summary KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-[#0F172A] text-white p-5 rounded-2xl space-y-1.5">
+              <div className="text-xs text-slate-400">รายได้รวมทั้งหมด</div>
+              <div className="text-2xl font-bold text-emerald-400 tabular-nums">
                 {formatCurrency(report.summary.grandTotalRevenue)}
-              </p>
-              <p className="text-xs text-slate-500">
+              </div>
+              <div className="text-xs text-slate-400 tabular-nums">
                 ขาย {report.summary.salesCount} เครื่อง · ซ่อม{' '}
                 {report.summary.repairCompletedCount} งาน
-              </p>
+              </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-sky-200 p-5 space-y-1">
-              <p className="text-xs font-medium text-sky-700">
-                รายได้จากการขาย ({report.summary.salesCount} บิล)
-              </p>
-              <p className="text-2xl font-bold text-sky-700">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-1.5">
+              <div className="text-xs text-slate-500">รายได้จากการขาย</div>
+              <div className="text-2xl font-bold text-blue-600 tabular-nums">
                 {formatCurrency(report.summary.salesRevenue)}
-              </p>
+              </div>
+              <div className="text-xs text-slate-400 tabular-nums">
+                ทั้งหมด {report.summary.salesCount} บิล
+              </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-emerald-200 p-5 space-y-1">
-              <p className="text-xs font-medium text-emerald-700">
-                รายได้จากศูนย์ซ่อม ({report.summary.repairCompletedCount} งาน)
-              </p>
-              <p className="text-2xl font-bold text-emerald-700">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-1.5">
+              <div className="text-xs text-slate-500">รายได้ศูนย์ซ่อม</div>
+              <div className="text-2xl font-bold text-violet-600 tabular-nums">
                 {formatCurrency(report.summary.repairRevenue)}
-              </p>
-              <p className="text-xs text-slate-500">
+              </div>
+              <div className="text-xs text-slate-500 tabular-nums">
                 ค่าแรง {formatCurrency(report.summary.repairLaborRevenue)} ·
                 อะไหล่ {formatCurrency(report.summary.repairPartsRevenue)}
-              </p>
+              </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-amber-200 p-5 space-y-1">
-              <p className="text-xs font-medium text-amber-700">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-1.5">
+              <div className="text-xs text-slate-500">
                 มูลค่าอะไหล่ที่เบิกจริง
-              </p>
-              <p className="text-2xl font-bold text-amber-700">
+              </div>
+              <div className="text-2xl font-bold text-amber-600 tabular-nums">
                 {formatCurrency(report.summary.issuedPartsTotal)}
-              </p>
+              </div>
+              <div className="text-xs text-slate-400">
+                รวมยอดเบิกเข้างานซ่อมที่ปิดงานแล้ว
+              </div>
             </div>
           </div>
 
-          {/* Chart & Payment Breakdown */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          {/* Daily Breakdown & Payment Breakdown */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
             <section className="xl:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="text-sm font-bold text-slate-900">
                   รายได้รายวัน (ขายสินค้า vs งานซ่อม)
                 </h2>
                 <div className="flex items-center gap-3 text-xs text-slate-600">
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-xs bg-sky-500" />
+                    <span className="w-3 h-3 rounded-xs bg-blue-600" />
                     งานขาย
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-xs bg-emerald-500" />
+                    <span className="w-3 h-3 rounded-xs bg-violet-500" />
                     งานซ่อม
                   </span>
                 </div>
               </div>
 
               {report.dailyBreakdown.length === 0 ? (
-                <div className="py-10 text-center text-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                <div className="py-10 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">
                   ไม่มีข้อมูลรายได้ในช่วงเวลาที่เลือก
                 </div>
               ) : (
@@ -303,25 +317,25 @@ export function ReportsPage() {
                     return (
                       <div key={day.date} className="space-y-1">
                         <div className="flex justify-between text-xs">
-                          <span className="font-mono text-slate-600">
-                            {day.date}
+                          <span className="text-slate-500 font-medium">
+                            {formatDate(day.date)}
                           </span>
-                          <span className="font-semibold text-slate-900">
+                          <span className="font-bold text-slate-900 tabular-nums">
                             {formatCurrency(day.totalRevenue)}
                           </span>
                         </div>
-                        <div className="h-4 w-full rounded-full bg-slate-100 overflow-hidden flex">
+                        <div className="h-3.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
                           {salesPct > 0 && (
                             <div
                               style={{ width: `${salesPct}%` }}
-                              className="bg-sky-500 h-full"
+                              className="bg-blue-600 h-full"
                               title={`งานขาย ${formatCurrency(day.salesRevenue)}`}
                             />
                           )}
                           {repairPct > 0 && (
                             <div
                               style={{ width: `${repairPct}%` }}
-                              className="bg-emerald-500 h-full"
+                              className="bg-violet-500 h-full"
                               title={`งานซ่อม ${formatCurrency(day.repairRevenue)}`}
                             />
                           )}
@@ -333,108 +347,77 @@ export function ReportsPage() {
               )}
             </section>
 
-            {/* Payment Breakdown & Technician Summary */}
-            <div className="xl:col-span-4 space-y-5">
-              <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-                <h2 className="text-base font-semibold text-slate-900">
-                  ยอดขายแยกตามวิธีชำระเงิน
-                </h2>
-                {report.salesByPaymentMethod.length === 0 ? (
-                  <p className="text-sm text-slate-500">ยังไม่มีรายการขาย</p>
-                ) : (
-                  <div className="space-y-2.5">
-                    {report.salesByPaymentMethod.map((item) => (
-                      <div
-                        key={item.method}
-                        className="flex items-center justify-between gap-2 text-sm"
-                      >
-                        <div className="flex items-center gap-2">
-                          <PaymentMethodBadge method={item.method} />
-                          <span className="text-xs text-slate-500">
-                            ({item.count} บิล)
-                          </span>
-                        </div>
-                        <span className="font-semibold text-slate-900">
-                          {formatCurrency(item.total)}
+            <section className="xl:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+              <h2 className="text-sm font-bold text-slate-900">
+                ยอดขายแยกตามวิธีชำระเงิน
+              </h2>
+              {report.salesByPaymentMethod.length === 0 ? (
+                <p className="text-xs text-slate-400">ยังไม่มีรายการขาย</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {report.salesByPaymentMethod.map((item) => (
+                    <div
+                      key={item.method}
+                      className="flex items-center justify-between gap-2 text-xs p-2.5 bg-slate-50 rounded-xl"
+                    >
+                      <div className="flex items-center gap-2">
+                        <PaymentMethodBadge method={item.method} />
+                        <span className="text-slate-500 tabular-nums">
+                          ({item.count} บิล)
                         </span>
                       </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-
-              <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-                <h2 className="text-base font-semibold text-slate-900">
-                  สรุปผลงานซ่อมรายช่าง
-                </h2>
-                {report.technicianSummary.length === 0 ? (
-                  <p className="text-sm text-slate-500">
-                    ยังไม่มีงานซ่อมที่ส่งมอบแล้ว
-                  </p>
-                ) : (
-                  <div className="divide-y divide-slate-100 text-sm">
-                    {report.technicianSummary.map((tech) => (
-                      <div
-                        key={tech.technicianId}
-                        className="py-2 flex items-center justify-between gap-2"
-                      >
-                        <div>
-                          <div className="font-medium text-slate-900">
-                            {tech.technicianName}
-                          </div>
-                          <div className="text-xs text-slate-500">
-                            ปิดงาน {tech.completedJobs} เครื่อง
-                          </div>
-                        </div>
-                        <span className="font-semibold text-emerald-700">
-                          {formatCurrency(tech.totalRevenue)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            </div>
+                      <span className="font-bold text-slate-900 tabular-nums">
+                        {formatCurrency(item.total)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
           </div>
 
           {/* Detail Tables */}
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-            <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-              <h2 className="text-base font-semibold text-slate-900">
-                รายละเอียดงานขาย ({report.sales.length})
-              </h2>
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+              <div className="p-4 border-b border-slate-100">
+                <h2 className="text-sm font-bold text-slate-900">
+                  รายละเอียดงานขาย ({report.sales.length})
+                </h2>
+              </div>
               {report.sales.length === 0 ? (
-                <p className="text-sm text-slate-500">ไม่มีรายการขาย</p>
+                <p className="p-6 text-xs text-slate-400 text-center">
+                  ไม่มีรายการขาย
+                </p>
               ) : (
-                <div className="overflow-x-auto -mx-5 px-5">
-                  <table className="w-full text-left text-xs border-collapse min-w-[460px]">
-                    <thead>
-                      <tr className="border-b border-slate-200 font-semibold uppercase text-slate-500">
-                        <th className="py-2 pr-2">เลขบิล / วันที่</th>
-                        <th className="py-2 pr-2">สินค้า / ลูกค้า</th>
-                        <th className="py-2 text-right">ยอดขาย</th>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs min-w-[460px]">
+                    <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                      <tr>
+                        <th className="p-3">เลขบิล / วันที่</th>
+                        <th className="p-3">สินค้า / ลูกค้า</th>
+                        <th className="p-3 text-right">ยอดขาย</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {report.sales.map((s) => (
                         <tr key={s.id}>
-                          <td className="py-2.5 pr-2">
-                            <div className="font-mono font-semibold text-slate-900">
+                          <td className="p-3">
+                            <div className="font-bold tabular-nums text-slate-900">
                               {s.saleNo}
                             </div>
-                            <div className="text-slate-500">
+                            <div className="text-[11px] text-slate-400">
                               {formatDateTime(s.soldAt)}
                             </div>
                           </td>
-                          <td className="py-2.5 pr-2">
-                            <div className="font-medium text-slate-900">
+                          <td className="p-3">
+                            <div className="font-semibold text-slate-800">
                               {s.deviceLabel}
                             </div>
-                            <div className="text-slate-500">
+                            <div className="text-[11px] text-slate-400">
                               {s.customerName}
                             </div>
                           </td>
-                          <td className="py-2.5 text-right font-semibold text-slate-900">
+                          <td className="p-3 text-right font-bold tabular-nums text-slate-900">
                             {formatCurrency(s.total)}
                           </td>
                         </tr>
@@ -445,49 +428,47 @@ export function ReportsPage() {
               )}
             </section>
 
-            <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-              <h2 className="text-base font-semibold text-slate-900">
-                รายละเอียดงานซ่อมที่ส่งมอบแล้ว ({report.completedRepairs.length})
-              </h2>
+            <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+              <div className="p-4 border-b border-slate-100">
+                <h2 className="text-sm font-bold text-slate-900">
+                  รายละเอียดงานซ่อมที่ส่งมอบแล้ว (
+                  {report.completedRepairs.length})
+                </h2>
+              </div>
               {report.completedRepairs.length === 0 ? (
-                <p className="text-sm text-slate-500">
-                  ไม่มีงานซ่อมที่ส่งมอบในช่วงเวลานี้
+                <p className="p-6 text-xs text-slate-400 text-center">
+                  ยังไม่มีงานซ่อมที่ส่งมอบแล้ว
                 </p>
               ) : (
-                <div className="overflow-x-auto -mx-5 px-5">
-                  <table className="w-full text-left text-xs border-collapse min-w-[480px]">
-                    <thead>
-                      <tr className="border-b border-slate-200 font-semibold uppercase text-slate-500">
-                        <th className="py-2 pr-2">เลขใบงาน / ส่งมอบ</th>
-                        <th className="py-2 pr-2">เครื่อง / ช่าง</th>
-                        <th className="py-2 pr-2 text-right">ค่าแรง+อะไหล่</th>
-                        <th className="py-2 text-right">รวม</th>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs min-w-[480px]">
+                    <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                      <tr>
+                        <th className="p-3">เลขใบงาน / ช่าง</th>
+                        <th className="p-3">เครื่อง / ลูกค้า</th>
+                        <th className="p-3 text-right">ยอดซ่อม</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {report.completedRepairs.map((r) => (
                         <tr key={r.id}>
-                          <td className="py-2.5 pr-2">
-                            <div className="font-mono font-semibold text-slate-900">
+                          <td className="p-3">
+                            <div className="font-bold tabular-nums text-blue-600">
                               {r.jobNo}
                             </div>
-                            <div className="text-slate-500">
-                              {formatDate(r.deliveredAt)}
-                            </div>
-                          </td>
-                          <td className="py-2.5 pr-2">
-                            <div className="font-medium text-slate-900">
-                              {r.deviceLabel}
-                            </div>
-                            <div className="text-slate-500">
+                            <div className="text-[11px] text-slate-400">
                               {r.technicianName}
                             </div>
                           </td>
-                          <td className="py-2.5 pr-2 text-right text-slate-600">
-                            {formatCurrency(r.laborFee)} +{' '}
-                            {formatCurrency(r.partsCharge)}
+                          <td className="p-3">
+                            <div className="font-semibold text-slate-800">
+                              {r.deviceLabel}
+                            </div>
+                            <div className="text-[11px] text-slate-400">
+                              {r.customerName}
+                            </div>
                           </td>
-                          <td className="py-2.5 text-right font-semibold text-emerald-700">
+                          <td className="p-3 text-right font-bold tabular-nums text-emerald-700">
                             {formatCurrency(r.totalRevenue)}
                           </td>
                         </tr>
@@ -499,6 +480,49 @@ export function ReportsPage() {
             </section>
           </div>
         </>
+      ) : (
+        /* Technicians Tab */
+        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+          <div className="p-4 border-b border-slate-100">
+            <h2 className="text-sm font-bold text-slate-900">
+              สรุปผลงานซ่อมรายช่าง
+            </h2>
+          </div>
+          {report.technicianSummary.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">
+              ยังไม่มีงานซ่อมที่ส่งมอบแล้วในช่วงเวลานี้
+            </div>
+          ) : (
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th className="p-3.5 font-semibold">ชื่อช่างซ่อม</th>
+                  <th className="p-3.5 font-semibold text-center">
+                    งานที่ปิดแล้ว
+                  </th>
+                  <th className="p-3.5 font-semibold text-right">
+                    ยอดรายได้รวมจากงานซ่อม
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {report.technicianSummary.map((tech) => (
+                  <tr key={tech.technicianId} className="hover:bg-slate-50/70">
+                    <td className="p-3.5 font-bold text-slate-900">
+                      {tech.technicianName}
+                    </td>
+                    <td className="p-3.5 text-center tabular-nums">
+                      {tech.completedJobs} เครื่อง
+                    </td>
+                    <td className="p-3.5 text-right font-bold text-emerald-600 tabular-nums">
+                      {formatCurrency(tech.totalRevenue)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
       )}
     </div>
   );

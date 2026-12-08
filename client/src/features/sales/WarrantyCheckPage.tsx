@@ -1,9 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { ShieldCheck } from 'lucide-react';
 import { checkWarrantyApi } from '../../api/sales.api';
 import { formatDate } from '../../components/formatters';
 import { DeviceStatusBadge } from '../../components/StatusBadge';
 import { WARRANTY_TYPES, type WarrantyCheckResponse } from '../../types';
+
+function estimateTotalDays(startDate: string, endDate: string): number {
+  const start = new Date(startDate).getTime();
+  const end = new Date(endDate).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return 365;
+  return Math.max(1, Math.round((end - start) / (1000 * 60 * 60 * 24)));
+}
 
 export function WarrantyCheckPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -17,7 +25,6 @@ export function WarrantyCheckPage() {
   useEffect(() => {
     const paramImei = searchParams.get('imei')?.trim() ?? '';
     if (!paramImei) return;
-
     let cancelled = false;
 
     checkWarrantyApi(paramImei)
@@ -32,13 +39,13 @@ export function WarrantyCheckPage() {
         setImeiInput(paramImei);
         setResult(null);
         setError(
-          err instanceof Error ? err.message : 'ไม่พบข้อมูลประกันสำหรับ IMEI นี้',
+          err instanceof Error
+            ? err.message
+            : 'ไม่พบข้อมูลประกันสำหรับ IMEI นี้',
         );
       })
       .finally(() => {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+        if (!cancelled) setIsLoading(false);
       });
 
     return () => {
@@ -46,9 +53,8 @@ export function WarrantyCheckPage() {
     };
   }, [searchParams]);
 
-  function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    const cleaned = imeiInput.trim();
+  function runCheck(imei: string) {
+    const cleaned = imei.trim();
     if (!cleaned) {
       setError('กรุณากรอกเลข IMEI');
       setResult(null);
@@ -57,6 +63,7 @@ export function WarrantyCheckPage() {
 
     setError(null);
     setIsLoading(true);
+    setImeiInput(cleaned);
 
     if (searchParams.get('imei')?.trim() === cleaned) {
       checkWarrantyApi(cleaned)
@@ -67,7 +74,9 @@ export function WarrantyCheckPage() {
         .catch((err) => {
           setResult(null);
           setError(
-            err instanceof Error ? err.message : 'ไม่พบข้อมูลประกันสำหรับ IMEI นี้',
+            err instanceof Error
+              ? err.message
+              : 'ไม่พบข้อมูลประกันสำหรับ IMEI นี้',
           );
         })
         .finally(() => {
@@ -79,150 +88,187 @@ export function WarrantyCheckPage() {
     setSearchParams({ imei: cleaned });
   }
 
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    runCheck(imeiInput);
+  }
+
+  const deviceModel = result
+    ? result.device.product
+      ? `${result.device.product.brand} ${result.device.product.model}`
+      : result.device.modelName || 'ไม่ระบุรุ่นเครื่อง'
+    : '';
+
   return (
-    <div className="max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">ตรวจสอบประกัน</h1>
-        <p className="text-sm text-slate-600 mt-1">
-          ค้นหาด้วยเลข IMEI เพื่อดูสิทธิ์ประกันเครื่องจากการขายและประกันงานซ่อม
+    <div className="max-w-2xl mx-auto space-y-6 py-4">
+      {/* Hero */}
+      <div className="text-center space-y-2">
+        <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center mx-auto">
+          <ShieldCheck className="w-6 h-6" />
+        </div>
+        <h1 className="text-2xl font-bold text-slate-900">
+          ตรวจสอบสถานะการรับประกัน
+        </h1>
+        <p className="text-xs text-slate-500">
+          กรอกเลข IMEI 15 หลัก เพื่อเช็กสิทธิ์ประกันตัวเครื่องจากการขายและประกันงานซ่อม
         </p>
       </div>
 
-      {/* Search Form */}
+      {/* Pill Search Form */}
       <form
         onSubmit={handleSubmit}
-        className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 flex flex-col sm:flex-row gap-3"
+        className="flex gap-2 bg-white p-2 rounded-2xl border border-slate-200 shadow-sm"
       >
         <input
           type="text"
           value={imeiInput}
           onChange={(e) => setImeiInput(e.target.value)}
-          placeholder="กรอกเลข IMEI เช่น 356789123456789"
-          className="flex-1 rounded-lg border border-slate-300 px-3.5 py-2.5 font-mono text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+          placeholder="กรอกเลข IMEI 15 หลัก เช่น 358901234567804"
+          className="flex-1 px-4 py-2.5 text-sm outline-none tabular-nums"
         />
         <button
           type="submit"
           disabled={isLoading}
-          className="rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50 transition-colors cursor-pointer"
+          className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold rounded-xl text-sm cursor-pointer"
         >
-          {isLoading ? 'กำลังตรวจสอบ...' : 'ตรวจสอบประกัน'}
+          {isLoading ? 'กำลังตรวจสอบ...' : 'ตรวจสอบ'}
         </button>
       </form>
 
+      {/* Quick Test Samples */}
+      <div className="flex flex-wrap justify-center gap-2 text-xs">
+        <span className="text-slate-400">ลองคลิกทดสอบ:</span>
+        <button
+          type="button"
+          onClick={() => runCheck('358901234567804')}
+          className="text-blue-600 hover:underline tabular-nums cursor-pointer"
+        >
+          358901234567804 (ประกันขาย)
+        </button>
+        <span className="text-slate-300">·</span>
+        <button
+          type="button"
+          onClick={() => runCheck('359100000000001')}
+          className="text-emerald-600 hover:underline tabular-nums cursor-pointer"
+        >
+          359100000000001 (ประกันงานซ่อม)
+        </button>
+      </div>
+
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700 text-center">
           {error}
         </div>
       )}
 
       {!result && !error && !isLoading && (
-        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">
-          กรอกเลข IMEI ด้านบนเพื่อตรวจสอบสถานะการรับประกัน
+        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-400">
+          กรอกเลข IMEI ด้านบนหรือคลิกตัวอย่างเพื่อตรวจสอบสถานะการรับประกัน
         </div>
       )}
 
       {result && (
         <div className="space-y-4">
-          {/* Device Info Card */}
-          <section className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-lg font-semibold text-slate-900">
-                  {result.device.product
-                    ? `${result.device.product.brand} ${result.device.product.model}`
-                    : result.device.modelName || 'ไม่ระบุรุ่นเครื่อง'}
-                </h2>
-                <p className="font-mono text-xs text-slate-500 mt-0.5">
-                  IMEI: {result.device.imei}
-                </p>
+          {/* Device Summary */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-base font-bold text-slate-900">
+                {deviceModel}
               </div>
-              <DeviceStatusBadge status={result.device.status} />
+              <div className="text-xs text-slate-500 tabular-nums mt-0.5">
+                IMEI: {result.device.imei}
+                {result.device.customer
+                  ? ` · เจ้าของ: ${result.device.customer.name} (${result.device.customer.phone})`
+                  : ''}
+              </div>
             </div>
+            <DeviceStatusBadge status={result.device.status} />
+          </div>
 
-            {result.device.customer && (
-              <div className="pt-3 border-t border-slate-100 text-sm text-slate-700 flex flex-wrap gap-x-6 gap-y-1">
-                <span>
-                  <span className="text-slate-500">เจ้าของ:</span>{' '}
-                  {result.device.customer.name}
-                </span>
-                <span>
-                  <span className="text-slate-500">เบอร์โทร:</span>{' '}
-                  {result.device.customer.phone}
-                </span>
-              </div>
-            )}
-          </section>
+          {result.warranties.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+              เครื่องนี้ยังไม่มีรายการรับประกันในระบบ
+            </div>
+          ) : (
+            result.warranties.map((warranty) => {
+              const totalDays = estimateTotalDays(
+                warranty.startDate,
+                warranty.endDate,
+              );
+              const pct = warranty.isActive
+                ? Math.min(
+                    100,
+                    Math.max(
+                      4,
+                      Math.round((warranty.daysRemaining / totalDays) * 100),
+                    ),
+                  )
+                : 0;
 
-          {/* Warranties List */}
-          <section className="space-y-3">
-            <h3 className="text-base font-semibold text-slate-900">
-              ประวัติและสิทธิ์การรับประกัน ({result.warranties.length})
-            </h3>
-
-            {result.warranties.length === 0 ? (
-              <div className="bg-white rounded-xl border border-slate-200 p-6 text-center text-sm text-slate-500">
-                เครื่องนี้ยังไม่มีรายการรับประกันในระบบ
-              </div>
-            ) : (
-              result.warranties.map((warranty) => (
+              return (
                 <div
                   key={warranty.id}
-                  className={`bg-white rounded-2xl border p-5 shadow-xs space-y-2 ${
-                    warranty.isActive
-                      ? 'border-emerald-200'
-                      : 'border-slate-200'
+                  className={`bg-white p-6 rounded-2xl border-2 shadow-sm space-y-4 ${
+                    warranty.isActive ? 'border-emerald-500' : 'border-red-300'
                   }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800">
-                      {warranty.type === WARRANTY_TYPES.SALE
-                        ? 'ประกันเครื่อง (งานขาย)'
-                        : 'ประกันงานซ่อม'}
-                    </span>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-semibold text-slate-400">
+                        {warranty.type === WARRANTY_TYPES.SALE
+                          ? `ประกันตัวเครื่อง (${warranty.sale?.saleNo ?? 'งานขาย'})`
+                          : `ประกันงานซ่อม (${warranty.repairJob?.jobNo ?? 'งานซ่อม'})`}
+                      </div>
+                      <h3 className="text-lg font-bold text-slate-900 mt-0.5">
+                        {deviceModel}
+                      </h3>
+                      <div className="text-xs text-slate-500 tabular-nums">
+                        IMEI: {result.device.imei}
+                      </div>
+                    </div>
 
                     <span
-                      className={`inline-flex items-center rounded-full px-3 py-0.5 text-xs font-semibold ${
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 ${
                         warranty.isActive
                           ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-slate-100 text-slate-600'
+                          : 'bg-red-100 text-red-700'
                       }`}
                     >
-                      {warranty.isActive
-                        ? `อยู่ในประกัน (เหลือ ${warranty.daysRemaining} วัน)`
-                        : 'หมดประกันแล้ว'}
+                      {warranty.isActive ? 'อยู่ในประกัน' : 'หมดประกันแล้ว'}
                     </span>
                   </div>
 
-                  <div className="text-sm text-slate-700 flex flex-wrap gap-x-6 gap-y-1 pt-1">
-                    <span>
-                      <span className="text-slate-500">เริ่มต้น:</span>{' '}
-                      {formatDate(warranty.startDate)}
-                    </span>
-                    <span>
-                      <span className="text-slate-500">สิ้นสุด:</span>{' '}
-                      {formatDate(warranty.endDate)}
-                    </span>
-                    {warranty.sale && (
-                      <span>
-                        <span className="text-slate-500">เลขที่บิลขาย:</span>{' '}
-                        <span className="font-mono font-medium">
-                          {warranty.sale.saleNo}
-                        </span>
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap justify-between gap-2 text-xs font-semibold">
+                      <span className="text-slate-600">
+                        เริ่ม: {formatDate(warranty.startDate)} · สิ้นสุด:{' '}
+                        {formatDate(warranty.endDate)}
                       </span>
-                    )}
-                    {warranty.repairJob && (
-                      <span>
-                        <span className="text-slate-500">เลขใบงานซ่อม:</span>{' '}
-                        <span className="font-mono font-medium">
-                          {warranty.repairJob.jobNo}
-                        </span>
+                      <span
+                        className={
+                          warranty.isActive
+                            ? 'text-emerald-600 tabular-nums'
+                            : 'text-red-500'
+                        }
+                      >
+                        {warranty.isActive
+                          ? `เหลืออีก ${warranty.daysRemaining} วัน`
+                          : 'หมดอายุแล้ว'}
                       </span>
-                    )}
+                    </div>
+                    <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        style={{ width: `${pct}%` }}
+                        className={`h-full rounded-full ${
+                          warranty.isActive ? 'bg-emerald-500' : 'bg-red-400'
+                        }`}
+                      />
+                    </div>
                   </div>
                 </div>
-              ))
-            )}
-          </section>
+              );
+            })
+          )}
         </div>
       )}
     </div>
