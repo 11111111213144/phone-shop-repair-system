@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, Navigate } from 'react-router-dom';
 import {
   AlertTriangle,
   Clock,
-  QrCode,
   RefreshCw,
   ShoppingCart,
   Smartphone,
@@ -27,55 +26,6 @@ import {
   type RevenueReport,
 } from '../../types';
 import { useAuth } from '../auth';
-
-function CustomerPortalDashboard({ fullName }: { fullName: string }) {
-  const [tokenInput, setTokenInput] = useState('');
-  const navigate = useNavigate();
-
-  function handleTrackSubmit(event: FormEvent) {
-    event.preventDefault();
-    const cleaned = tokenInput.trim();
-    if (!cleaned) {
-      navigate('/track');
-      return;
-    }
-    navigate(`/track/${encodeURIComponent(cleaned)}`);
-  }
-
-  return (
-    <div className="max-w-2xl mx-auto space-y-6 py-4">
-      <section className="bg-[#0F172A] text-white rounded-2xl p-6 shadow-lg space-y-3">
-        <div className="flex items-center gap-2 text-blue-300 text-xs font-semibold">
-          <QrCode className="w-4 h-4" /> MobilePro Customer Portal
-        </div>
-        <h1 className="text-2xl font-bold">สวัสดีคุณ {fullName}</h1>
-        <p className="text-sm text-slate-300 leading-relaxed">
-          กรอกรหัสติดตามงานซ่อม (Tracking Token) ที่ได้รับจากใบรับซ่อม
-          เพื่อตรวจสอบความคืบหน้าและดูใบเสนอราคาได้ทันที
-        </p>
-
-        <form
-          onSubmit={handleTrackSubmit}
-          className="flex flex-col sm:flex-row gap-2.5 pt-2"
-        >
-          <input
-            type="text"
-            value={tokenInput}
-            onChange={(e) => setTokenInput(e.target.value)}
-            placeholder="กรอกรหัสติดตามงานซ่อม (เช่น demo-track-quote)"
-            className="flex-1 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 font-mono text-sm text-white placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
-          />
-          <button
-            type="submit"
-            className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 cursor-pointer"
-          >
-            ติดตามงานซ่อม
-          </button>
-        </form>
-      </section>
-    </div>
-  );
-}
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -145,7 +95,7 @@ export function DashboardPage() {
   }, [isCustomer, isManager]);
 
   if (isCustomer && user) {
-    return <CustomerPortalDashboard fullName={user.fullName} />;
+    return <Navigate to="/my-repairs" replace />;
   }
 
   const canAccessSales =

@@ -4,6 +4,7 @@ import { LoginPage, UnauthorizedPage, UsersPage } from '../features/auth';
 import { DashboardPage, ReportsPage } from '../features/dashboard';
 import { PartsPage } from '../features/parts';
 import {
+  CustomerRepairTrackingPage,
   PublicTrackingPage,
   RepairDetailPage,
   RepairIntakePage,
@@ -35,13 +36,38 @@ export function AppRouter() {
             <Route
               element={
                 <ProtectedRoute
+                  allowedRoles={[
+                    USER_ROLES.MANAGER,
+                    USER_ROLES.SALES,
+                    USER_ROLES.TECHNICIAN,
+                    USER_ROLES.CUSTOMER,
+                  ]}
+                />
+              }
+            >
+              <Route path="/sales/warranties" element={<WarrantyCheckPage />} />
+            </Route>
+
+            <Route
+              element={
+                <ProtectedRoute allowedRoles={[USER_ROLES.CUSTOMER]} />
+              }
+            >
+              <Route
+                path="/my-repairs"
+                element={<CustomerRepairTrackingPage />}
+              />
+            </Route>
+
+            <Route
+              element={
+                <ProtectedRoute
                   allowedRoles={[USER_ROLES.MANAGER, USER_ROLES.SALES]}
                 />
               }
             >
               <Route path="/sales" element={<SalesPage />} />
               <Route path="/sales/devices" element={<DevicesStockPage />} />
-              <Route path="/sales/warranties" element={<WarrantyCheckPage />} />
             </Route>
 
             <Route

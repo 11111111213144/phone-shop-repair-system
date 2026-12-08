@@ -20,6 +20,13 @@ import {
 // Products, devices (IMEI), sales orders, and warranties
 const router = Router();
 
+router.get(
+  '/warranties/check',
+  authenticate,
+  authorizeRoles(Role.manager, Role.sales, Role.technician, Role.customer),
+  checkWarrantyHandler,
+);
+
 router.use(authenticate, authorizeRoles(Role.manager, Role.sales));
 
 router.get('/products', listProductsHandler);
@@ -31,8 +38,6 @@ router.post('/devices', createDeviceHandler);
 
 router.get('/customers', listCustomersHandler);
 router.post('/customers', createCustomerHandler);
-
-router.get('/warranties/check', checkWarrantyHandler);
 
 router.get('/', listSalesHandler);
 router.post('/', createSaleHandler);

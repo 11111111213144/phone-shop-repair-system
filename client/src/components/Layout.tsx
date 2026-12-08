@@ -59,7 +59,6 @@ const navGroups: NavGroup[] = [
           USER_ROLES.MANAGER,
           USER_ROLES.SALES,
           USER_ROLES.TECHNICIAN,
-          USER_ROLES.CUSTOMER,
         ],
       },
       {
@@ -119,17 +118,24 @@ const navGroups: NavGroup[] = [
         to: '/sales/warranties',
         label: 'ตรวจสอบประกัน',
         icon: ShieldCheck,
-        allowedRoles: [USER_ROLES.MANAGER, USER_ROLES.SALES],
+        allowedRoles: [
+          USER_ROLES.MANAGER,
+          USER_ROLES.SALES,
+          USER_ROLES.TECHNICIAN,
+          USER_ROLES.CUSTOMER,
+        ],
+      },
+      {
+        to: '/my-repairs',
+        label: 'ติดตามงานซ่อม (ลูกค้า)',
+        icon: QrCode,
+        allowedRoles: [USER_ROLES.CUSTOMER],
       },
       {
         to: '/track',
         label: 'ติดตามงานซ่อม (ลูกค้า)',
         icon: QrCode,
-        allowedRoles: [
-          USER_ROLES.CUSTOMER,
-          USER_ROLES.MANAGER,
-          USER_ROLES.SALES,
-        ],
+        allowedRoles: [USER_ROLES.MANAGER, USER_ROLES.SALES],
       },
     ],
   },

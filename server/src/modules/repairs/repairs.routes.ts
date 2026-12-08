@@ -6,11 +6,14 @@ import {
   assignTechnicianHandler,
   createRepairJobHandler,
   createRepairQuoteHandler,
+  decideCustomerRepairQuoteHandler,
   decideRepairQuoteHandler,
+  getCustomerRepairReceiptPdfHandler,
   getRepairJobByIdHandler,
   getRepairQrHandler,
   getRepairReceiptPdfHandler,
   issuePartUsageHandler,
+  listCustomerRepairJobsHandler,
   listRepairJobsHandler,
   listTechniciansHandler,
   notifyRepairCustomerHandler,
@@ -23,6 +26,26 @@ const router = Router();
 
 // Public repair tracking endpoint for customers
 router.get('/track/:token', trackRepairJobHandler);
+
+// Customer self-service repair endpoints (scoped to own jobs)
+router.get(
+  '/my-customer-jobs',
+  authenticate,
+  authorizeRoles(Role.customer),
+  listCustomerRepairJobsHandler,
+);
+router.patch(
+  '/my-customer-jobs/:id/quotes/:quoteId/decide',
+  authenticate,
+  authorizeRoles(Role.customer),
+  decideCustomerRepairQuoteHandler,
+);
+router.get(
+  '/my-customer-jobs/:id/receipt.pdf',
+  authenticate,
+  authorizeRoles(Role.customer),
+  getCustomerRepairReceiptPdfHandler,
+);
 
 router.use(
   authenticate,
